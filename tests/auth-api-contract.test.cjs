@@ -469,6 +469,18 @@ describe('recovery handlers → published authentication API contract', () => {
   });
 });
 
+describe('MAIR-1238 reset of an account protected by a second factor', () => {
+  test('the 202 of the contract (TwoFactorRequiredView) is a success that asks for a sign-in, with no session', async () => {
+    const body = { status: '2fa_required', token: 'login-token' };
+    assert.deepEqual(contract.validate(contract.schema('TwoFactorRequiredView'), body), []);
+    api.on('POST', '/api/v1/auth/reset_password', { status: 202, body });
+    const result = await requireTs('src/app/api/auth/reset-password/route.ts').POST(loginRequest({ token: '00000000-0000-4000-8000-000000000002', newPassword: 'Updated-password' }));
+    assert.equal(result.status, 200);
+    assert.deepEqual(await result.json(), { success: true, signInRequired: true });
+    assert.equal(result.headers.get('set-cookie'), null);
+  });
+});
+
 // MAIR-1238: every server handler of the sign-in sends the authentication API a request its published contract
 // accepts (path, method, body), and reads the session the way the API hands it over.
 describe('MAIR-1238 sign-in handlers → published authentication API contract', () => {

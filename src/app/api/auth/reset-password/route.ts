@@ -7,6 +7,12 @@ import { readAuthApiSession } from "../../../../lib/auth-api-session";
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, PASSWORD_POLICY_MESSAGE, RESET_TOKEN_PATTERN, RESET_EXPIRED_MESSAGE } from "../../../../lib/password-recovery-validation";
 import { trustedClientIpHeaders } from "../../../../lib/trusted-client-ip";
 
+/** `TwoFactorRequiredView` of the API: `2fa_required` (code to type) or `2fa_setup_required` (factor to enrol). */
+function secondFactorPending(body: unknown) {
+  const status = typeof body === "object" && body !== null ? (body as { status?: unknown }).status : undefined;
+  return status === "2fa_required" || status === "2fa_setup_required";
+}
+
 const reply = (message: string, status: number) => NextResponse.json({ message }, { status, headers: { "Cache-Control": "no-store" } });
 
 export async function POST(request: NextRequest) {
@@ -30,6 +36,12 @@ export async function POST(request: NextRequest) {
     if (!upstream.ok) return reply(upstream.status === 401 || upstream.status === 403 ? RESET_EXPIRED_MESSAGE : upstream.status === 429 ? "Trop de demandes. Veuillez réessayer plus tard." : upstream.status === 400 ? PASSWORD_POLICY_MESSAGE : "Le mot de passe n’a pas pu être modifié. Veuillez réessayer.", upstream.status);
     let result: unknown;
     try { result = await upstream.json(); } catch { return reply("Le service a renvoyé une réponse invalide.", 502); }
+    // 202: the password is reset, but the account has (or must enrol) a second factor, so the API opens no
+    // session: owning the mailbox is not a second factor. The agent signs in with the new password, and the
+    // sign-in runs the second step. The login token of this answer is dropped: it never reaches the browser.
+    if (upstream.status === 202 && secondFactorPending(result)) {
+      return NextResponse.json({ success: true, signInRequired: true }, { headers: { "Cache-Control": "no-store" } });
+    }
     const session = readAuthApiSession(upstream, result);
     if (!session) return reply("Le service a renvoyé une réponse invalide.", 502);
     return createAuthSessionResponse(session.accessToken, session.refreshToken);

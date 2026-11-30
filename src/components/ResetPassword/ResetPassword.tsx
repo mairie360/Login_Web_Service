@@ -62,7 +62,9 @@ function ResetPasswordForm({ token, redirectUrl, navigate = navigateToFront }: P
         return;
       }
       setComplete(true); setPassword(""); setConfirmation("");
-      if (redirectUrl) navigate(redirectUrl);
+      // The password is changed but no session is open (the account has a second factor): the agent signs in.
+      if (result.signInRequired === true) navigate(loginUrl);
+      else if (redirectUrl) navigate(redirectUrl);
     } catch { if (current()) setError("Impossible de joindre le service de récupération. Veuillez réessayer."); }
     finally { if (current()) { submitting.current = false; setPending(false); } }
   }

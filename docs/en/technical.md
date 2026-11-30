@@ -42,6 +42,8 @@ The page validates its `redirect` query parameter on the server: only an absolut
 
 The screens shown right after a sign-in call the API with the session just opened (the `accessToken` cookie sent as a Bearer token): the passkey proposal (`/api/passkeys*` → `/api/v1/user/me/passkeys/…`) and the unusual-activity alert (`/api/security-alert*` → `/api/v1/user/me/security-alert/…`).
 
+A password reset on an account that has, or must enrol, a second factor is answered `202` by the API: the password is changed but no session is opened. `/api/auth/reset-password` then answers `{ success: true, signInRequired: true }` without any cookie, and the page sends the agent to the sign-in, which runs the second step with the new password.
+
 The generic proxy reads the versioned OpenAPI contract and only relays the probes of the API (`/health`, `/ready`, see below). It filters transport headers, disables caching and does not follow redirects. Its timeout is 15 seconds.
 
 ## Data and persistence

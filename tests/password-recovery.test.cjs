@@ -94,12 +94,28 @@ test('expired or reused reset tokens produce a safe retry message without settin
 for (const [name, authorization, body, status] of [
   ['missing session', null, {}], ['partial session', 'Bearer partial', {}],
   ['invalid response', null, { refresh_token: 'fixture-refresh' }], ['expired session', `Bearer ${jwt(-10)}`, { refresh_token: 'fixture-refresh' }],
-  // A reset on a protected account answers 202 with a login token and no session: this screen does not run the second step.
-  ['second step required', null, { status: '2fa_required', token: 'login-token' }, 202],
+  ['a 202 that is not a second-factor answer', null, { status: 'other', token: 'login-token' }, 202],
+  ['a second-factor body on a 200', null, { status: '2fa_required', token: 'login-token' }, 200],
 ]) test(name + ' cannot report reset success', async () => {
   global.fetch = async () => session(authorization, body, status);
   const result = await handle('reset_password', valid); assert.equal(result.status, 502); assert.equal(result.headers.get('set-cookie'), null);
 });
+// The API has already changed the password when it answers 202: reporting a failure would leave the agent with a
+// spent link and a wrong message.
+for (const status of ['2fa_required', '2fa_setup_required']) {
+  test(`MAIR-1238 a reset answered 202 ${status} succeeds without a session and asks for a sign-in`, async () => {
+    global.fetch = async (url, init) => { calls.push({ url, init }); return session(null, { status, token: 'login-token-fixture', policy: { totp_allowed: true, passkey_allowed: false, backup_codes_allowed: true } }, 202); };
+    const result = await handle('reset_password', valid);
+    assert.equal(result.status, 200);
+    const body = await result.json();
+    assert.deepEqual(body, { success: true, signInRequired: true });
+    assert.equal(result.headers.get('cache-control'), 'no-store');
+    // No session, and the login token of the API stays on the server: neither a cookie nor the body carries it.
+    assert.equal(result.headers.get('set-cookie'), null);
+    assert.doesNotMatch(JSON.stringify(body), /login-token-fixture/);
+    assert.equal(calls.length, 1);
+  });
+}
 test('production reset requires shared cookie configuration before sending a one-time token', async () => {
   process.env.NODE_ENV = 'production';
   const result = await handle('reset_password', valid); assert.equal(result.status, 503); assert.equal(calls.length, 0);
