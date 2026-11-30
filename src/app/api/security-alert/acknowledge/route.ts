@@ -28,7 +28,7 @@ export async function POST(request: NextRequest) {
       signal: AbortSignal.timeout(10_000),
     });
     // Already read (another tab) or gone: nothing left to show.
-    if (upstreamResponse.status === 204 || upstreamResponse.status === 404) {
+    if (upstreamResponse.ok || upstreamResponse.status === 404) {
       return new NextResponse(null, { status: 204, headers: NO_STORE });
     }
     if (upstreamResponse.status === 401) {

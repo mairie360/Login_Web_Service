@@ -30,7 +30,7 @@ in each environment; no BFF/API contract or secret is added.
 
 ## Architecture and request handling
 
-Next.js 15.5.25, React 19 and TypeScript application using the App Router. The browser calls same-origin routes; the Next.js server calls the **authentication API** (`Auth_API`) directly. There is no BFF between them.
+Next.js 16.4.2, React 19 and TypeScript application using the App Router. The browser calls same-origin routes; the Next.js server calls the **authentication API** (`Auth_API`) directly. There is no BFF between them.
 
 ```mermaid
 flowchart LR
@@ -119,6 +119,11 @@ The browser never reaches these operations directly, except the two probes. Ever
 | POST | `/api/v1/auth/passkey/setup/options` | application/json | 2XX |
 | POST | `/api/v1/auth/reset_password` | application/json | 2XX |
 | POST | `/api/v1/sessions/refresh` | application/json | 2XX |
+| POST | `/api/v1/user/me/passkeys/` | application/json | 2XX |
+| POST | `/api/v1/user/me/passkeys/options/` | — | 2XX |
+| PATCH | `/api/v1/user/me/passkeys/{id}/` | application/json | 2XX |
+| GET | `/api/v1/user/me/security-alert/` | — | 2XX |
+| POST | `/api/v1/user/me/security-alert/{alertId}/acknowledge/` | — | 2XX |
 | GET | `/health` | — | 2XX |
 | GET | `/ready` | — | 2XX |
 
@@ -213,7 +218,7 @@ start the stack with `docker compose -f docker-compose-e2e.yml up -d login-front
 
 ## Troubleshooting
 
-If every sign-in answers 503, check `AUTH_API_URL` (and `COOKIE_DOMAIN` in production). A 502 or 504 means the API is unreachable or slow: check its `/ready` probe, which this front relays. If first-sign-in password change fails, check the temporary token (ten minutes) and the Redis of the API. A `429` comes from the rate limits of the API: check that it sees the real client address (`TRUST_INGRESS_IP_HEADERS` here, `TRUSTED_PROXIES` there).
+If every sign-in answers 503, check `AUTH_API_URL` (and `COOKIE_DOMAIN` in production). A 502 or 504 means the API is unreachable or slow: check its `/ready` probe, which this front relays. A 502 on a sign-in while `/ready` answers means the API replied without the session this front expects: a success must carry the `Authorization: Bearer` response header and a `refresh_token` in its body (check that both are present, never log their values), and a proxy in between must not strip that header. If first-sign-in password change fails, check the temporary token (ten minutes) and the Redis of the API. A `429` comes from the rate limits of the API: check that it sees the real client address (`TRUST_INGRESS_IP_HEADERS` here, `TRUSTED_PROXIES` there).
 
 For a 401 after navigating between modules, check the `accessToken` cookie, its domain and the public key the other services verify it with (`JWT_PUBLIC_KEY`, the key of the authentication API). A 404 on a path such as `/me` is expected: this front no longer relays business routes.
 

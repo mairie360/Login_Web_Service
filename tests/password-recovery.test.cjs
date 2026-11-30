@@ -26,8 +26,8 @@ const request = (action, body, headers = {}) => new NextRequest(`https://login.e
 const handle = (action, body, headers) => handlers[action](request(action, body, headers));
 const jwt = (seconds) => `head.${Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + seconds })).toString('base64url')}.signature`;
 // What the API answers a reset: the access JWT in `Authorization`, the refresh token in the body.
-const session = (authorization = 'Bearer fixture-access', body = { refresh_token: 'fixture-refresh' }) =>
-  Response.json(body, { headers: authorization ? { authorization } : {} });
+const session = (authorization = 'Bearer fixture-access', body = { refresh_token: 'fixture-refresh' }, status = 200) =>
+  Response.json(body, { status, headers: authorization ? { authorization } : {} });
 
 test('forgot password forwards only the email and returns a neutral message for the published empty response', async () => {
   const result = await handle('forgot_password', { email: ' agent@example.test ', token: 'must-not-forward' });
@@ -91,13 +91,13 @@ test('expired or reused reset tokens produce a safe retry message without settin
   const result = await handle('reset_password', valid);
   assert.equal(result.status, 401); assert.match((await result.json()).message, /^Lien invalide ou expiré\. Demandez un nouveau lien pour continuer\.$/); assert.equal(result.headers.get('set-cookie'), null);
 });
-for (const [name, authorization, body] of [
+for (const [name, authorization, body, status] of [
   ['missing session', null, {}], ['partial session', 'Bearer partial', {}],
   ['invalid response', null, { refresh_token: 'fixture-refresh' }], ['expired session', `Bearer ${jwt(-10)}`, { refresh_token: 'fixture-refresh' }],
   // A reset on a protected account answers 202 with a login token and no session: this screen does not run the second step.
-  ['second step required', null, { status: '2fa_required', token: 'login-token' }],
+  ['second step required', null, { status: '2fa_required', token: 'login-token' }, 202],
 ]) test(name + ' cannot report reset success', async () => {
-  global.fetch = async () => session(authorization, body);
+  global.fetch = async () => session(authorization, body, status);
   const result = await handle('reset_password', valid); assert.equal(result.status, 502); assert.equal(result.headers.get('set-cookie'), null);
 });
 test('production reset requires shared cookie configuration before sending a one-time token', async () => {

@@ -30,7 +30,7 @@ peut être résolue. La variable existante `DASHBOARD_FRONT_URL` doit être four
 
 ## Architecture et traitement des requêtes
 
-Application Next.js 15.5.25, React 19 et TypeScript utilisant l’App Router. Le navigateur appelle des routes de même origine ; le serveur Next.js appelle directement l’**API d’authentification** (`Auth_API`). Il n’y a pas de BFF entre les deux.
+Application Next.js 16.4.2, React 19 et TypeScript utilisant l’App Router. Le navigateur appelle des routes de même origine ; le serveur Next.js appelle directement l’**API d’authentification** (`Auth_API`). Il n’y a pas de BFF entre les deux.
 
 ```mermaid
 flowchart LR
@@ -119,6 +119,11 @@ Le navigateur n’atteint jamais ces opérations directement, sauf les deux sond
 | POST | `/api/v1/auth/passkey/setup/options` | application/json | 2XX |
 | POST | `/api/v1/auth/reset_password` | application/json | 2XX |
 | POST | `/api/v1/sessions/refresh` | application/json | 2XX |
+| POST | `/api/v1/user/me/passkeys/` | application/json | 2XX |
+| POST | `/api/v1/user/me/passkeys/options/` | — | 2XX |
+| PATCH | `/api/v1/user/me/passkeys/{id}/` | application/json | 2XX |
+| GET | `/api/v1/user/me/security-alert/` | — | 2XX |
+| POST | `/api/v1/user/me/security-alert/{alertId}/acknowledge/` | — | 2XX |
 | GET | `/health` | — | 2XX |
 | GET | `/ready` | — | 2XX |
 
@@ -214,7 +219,7 @@ supprimer avec `docker compose -f docker-compose-e2e.yml down -v` avant un nouve
 
 ## Diagnostic
 
-Si toutes les connexions répondent 503, vérifier `AUTH_API_URL` (et `COOKIE_DOMAIN` en production). Un 502 ou un 504 signifie que l’API est injoignable ou lente : vérifier sa sonde `/ready`, que ce front relaie. Si le changement de mot de passe de première connexion échoue, vérifier le jeton temporaire (dix minutes) et le Redis de l’API. Un `429` vient des limites de débit de l’API : vérifier qu’elle voit la vraie adresse cliente (`TRUST_INGRESS_IP_HEADERS` ici, `TRUSTED_PROXIES` côté API).
+Si toutes les connexions répondent 503, vérifier `AUTH_API_URL` (et `COOKIE_DOMAIN` en production). Un 502 ou un 504 signifie que l’API est injoignable ou lente : vérifier sa sonde `/ready`, que ce front relaie. Un 502 sur une connexion alors que `/ready` répond signifie que l’API a répondu sans la session attendue par ce front : un succès doit porter l’en-tête de réponse `Authorization: Bearer` et un `refresh_token` dans son corps (vérifier leur présence, ne jamais journaliser leur valeur), et un proxy intermédiaire ne doit pas retirer cet en-tête. Si le changement de mot de passe de première connexion échoue, vérifier le jeton temporaire (dix minutes) et le Redis de l’API. Un `429` vient des limites de débit de l’API : vérifier qu’elle voit la vraie adresse cliente (`TRUST_INGRESS_IP_HEADERS` ici, `TRUSTED_PROXIES` côté API).
 
 Pour un 401 après navigation entre modules, vérifier le cookie `accessToken`, son domaine et la clé publique avec laquelle les autres services le vérifient (`JWT_PUBLIC_KEY`, la clé de l’API d’authentification). Un 404 sur un chemin comme `/me` est attendu : ce front ne relaie plus de route métier.
 

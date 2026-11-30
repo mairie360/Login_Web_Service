@@ -59,6 +59,9 @@ test('MAIR-773 the acknowledgement forwards the id, and an alert already read co
   assert.deepEqual(sent, { url: 'http://auth.example/api/v1/user/me/security-alert/12/acknowledge/', method: 'POST' });
   global.fetch = async () => new Response('Technical english refusal.', { status: 404, headers: { 'Content-Type': 'text/plain' } });
   assert.equal((await acknowledge(post({ id: 12 }))).status, 204);
+  // The contract types the success as any 2XX: a 200 is an acknowledgement too.
+  global.fetch = async () => new Response(null, { status: 200 });
+  assert.equal((await acknowledge(post({ id: 12 }))).status, 204);
 });
 
 test('MAIR-773 the acknowledgement refuses an invalid id, keeps the session refusal and hides an API failure', async () => {

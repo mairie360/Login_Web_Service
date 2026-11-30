@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-Next.js 15 (App Router, React 19, TypeScript, Tailwind 4) web service for Mairie360 hosting the sign-in page, which issues the `accessToken` cookie used by every other front. The browser only talks to this app's own origin; the Next.js server calls the **authentication API** (`Auth_API`, `../../APIs/Auth_API`) directly: this front has **no BFF**, and the authentication API is its only upstream. UI building blocks come from the private package `@mairie360/lib-components`. Docs are bilingual: `docs/en|fr/module.md` (functional) and `docs/en|fr/technical.md` (routes, config, troubleshooting) — update both languages together. `BFF.md` / `BACKEND.md` / `README_BFF.md` are historical notes from the time BFF User stood in between; the OpenAPI snapshot is the source of truth for implemented behaviour.
+Next.js 16 (App Router, React 19, TypeScript, Tailwind 4) web service for Mairie360 hosting the sign-in page, which issues the `accessToken` cookie used by every other front. The browser only talks to this app's own origin; the Next.js server calls the **authentication API** (`Auth_API`, `../../APIs/Auth_API`) directly: this front has **no BFF**, and the authentication API is its only upstream. UI building blocks come from the private package `@mairie360/lib-components`. Docs are bilingual: `docs/en|fr/module.md` (functional) and `docs/en|fr/technical.md` (routes, config, troubleshooting) — update both languages together. `BFF.md` / `BACKEND.md` / `README_BFF.md` are historical notes from the time BFF User stood in between; the OpenAPI snapshot is the source of truth for implemented behaviour.
 
 ## Commands
 
