@@ -1,3 +1,4 @@
+const { AsyncLocalStorage } = require('node:async_hooks');
 const { NextRequest } = require('next/server');
 const { requireTs } = require('./load-ts.cjs');
 
@@ -5,6 +6,8 @@ const { requireTs } = require('./load-ts.cjs');
 // build or a DOM: a same-origin `fetch` issued by the page is dispatched to the matching handler with the
 // cookies the browser holds (including the ones set by previous responses), a `fetch` issued by a handler
 // may only reach the mocked authentication API, and any other network call is refused and recorded as a violation.
+// The page itself never reaches the API: a `fetch` to the API origin issued outside a route handler is a
+// violation too (the browser only talks to its own origin).
 
 const ORIGIN = 'http://localhost:5000';
 const USER_AGENT = 'Mozilla/5.0 (X11; Linux x86_64) Firefox/140.0';
@@ -17,6 +20,9 @@ const ROUTES = {
   '/api/security-alert': 'src/app/api/security-alert/route.ts',
   '/api/security-alert/acknowledge': 'src/app/api/security-alert/acknowledge/route.ts',
 };
+
+// Set while a route handler runs: tells a server-side `fetch` from one issued by the page.
+const insideHandler = new AsyncLocalStorage();
 
 class BrowserFront {
   constructor(api) {
@@ -52,7 +58,11 @@ class BrowserFront {
     const url = new URL(raw, ORIGIN);
     const method = (init.method ?? 'GET').toUpperCase();
     if (url.origin !== ORIGIN) {
-      if (url.origin === new URL(this.api.url).origin) return this.realFetch(input, init);
+      if (url.origin === new URL(this.api.url).origin) {
+        if (insideHandler.getStore()) return this.realFetch(input, init);
+        this.violations.push(`browser call to the authentication API: ${method} ${url.pathname}`);
+        throw new TypeError('fetch failed');
+      }
       this.violations.push(`network call outside the authentication API: ${method} ${url.href}`);
       throw new TypeError('fetch failed');
     }
@@ -67,7 +77,7 @@ class BrowserFront {
     headers.set('sec-fetch-site', 'same-origin');
     headers.set('origin', ORIGIN);
     if (this.cookies.size) headers.set('cookie', [...this.cookies].map(([name, value]) => `${name}=${value}`).join('; '));
-    const response = await handler(new NextRequest(url, { method, headers, body: init.body }));
+    const response = await insideHandler.run(true, () => handler(new NextRequest(url, { method, headers, body: init.body })));
     for (const header of response.headers.getSetCookie()) {
       const [pair, ...attributes] = header.split(';');
       const [name, ...rest] = pair.split('=');
