@@ -1,10 +1,10 @@
 import type { SessionServerConfig } from '@mairie360/lib-components/next';
-import { configuredBffUrl } from './bff-user';
+import { configuredAuthApiUrl } from './auth-api';
 import { trustedClientIpHeaders } from './trusted-client-ip';
 
 /** Login coordinates renewal and revocation for the configured frontend origins. */
 export const serverSessionConfig: SessionServerConfig = {
-  userBffUrl: configuredBffUrl,
+  authApiUrl: configuredAuthApiUrl,
   cookieOptions: () => ({
     secure: process.env.NODE_ENV === 'production',
     domain: process.env.COOKIE_DOMAIN?.trim() || undefined,

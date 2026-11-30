@@ -30,27 +30,27 @@ in each environment; no BFF/API contract or secret is added.
 
 ## Architecture and request handling
 
-Next.js 15.5.25, React 19 and TypeScript application using the App Router. The browser calls same-origin routes; the Next.js server forwards data to **BFF_user**.
+Next.js 16.4.2, React 19 and TypeScript application using the App Router. The browser calls same-origin routes; the Next.js server calls the **authentication API** (`Auth_API`) directly. There is no BFF between them.
 
 ```mermaid
 flowchart LR
   Browser --> Next["Login_Web_Service"]
-  Next --> BFF["BFF_user"]
+  Next --> API["Auth_API"]
 ```
 
-The page validates its `redirect` query parameter on the server: only an absolute HTTP(S) URL whose origin matches a configured `*_FRONT_URL` is accepted; otherwise it uses `DASHBOARD_FRONT_URL`. The validated destination is used after normal sign-in and first-sign-in password change. `/api/auth/login` checks email format and non-empty password before calling BFF User, then sends email, password and user-agent (never empty, as `LoginView` requires) to BFF User. A 412 with a token becomes a `requiresPasswordChange` response; normal success requires a Bearer token in the upstream Authorization header. Password change maps `newPassword` to `new_password` and forwards the temporary token; a 401 or 403 (token refused or expired) clears it and asks to sign in again. Upstream statuses are kept, but the displayed message is chosen by the front from the status: BFF User messages are technical and in English.
+The page validates its `redirect` query parameter on the server: only an absolute HTTP(S) URL whose origin matches a configured `*_FRONT_URL` is accepted; otherwise it uses `DASHBOARD_FRONT_URL`. The validated destination is used after normal sign-in and first-sign-in password change. `/api/auth/login` checks email format and non-empty password before calling the API, then sends email, password and user-agent as `device_info` (`Navigateur inconnu` when the browser sends none) to `POST /api/v1/auth/login`. A 412 with a token becomes a `requiresPasswordChange` response; a `202` (`2fa_required`, `2fa_setup_required`) keeps its token in an HttpOnly cookie and opens the second step or the mandatory enrolment. A success hands the session over in the `Authorization: Bearer` response header (access JWT) and in the body (`refresh_token`): the handler turns both into the shared HttpOnly cookies and never sends them to the browser's JavaScript. Password change maps `newPassword` to `new_password` and forwards the temporary token; a 401 or 403 (token refused, expired, or account past its first connection) clears it and asks to sign in again. Upstream statuses are kept, but the displayed message is chosen by the front from the status: the API refuses in `text/plain` with technical English texts that are never shown. Three of those texts are read to tell a refusal apart from a wrong code (`src/lib/auth-refusal.ts`): `Invalid or expired login token.`, `Invalid or expired enrolment token.` (the agent starts again from the password) and `Backup code already used.`.
 
-The generic proxy reads the versioned OpenAPI contract to allow paths and methods. It preserves query parameters, binary bodies, statuses and useful headers, filters transport headers, disables caching and does not automatically follow redirects. Its timeout is 15 seconds.
+The screens shown right after a sign-in call the API with the session just opened (the `accessToken` cookie sent as a Bearer token): the passkey proposal (`/api/passkeys*` → `/api/v1/user/me/passkeys/…`) and the unusual-activity alert (`/api/security-alert*` → `/api/v1/user/me/security-alert/…`).
+
+A password reset on an account that has, or must enrol, a second factor is answered `202` by the API: the password is changed but no session is opened. `/api/auth/reset-password` then answers `{ success: true, signInRequired: true }` without any cookie, and the page sends the agent to the sign-in, which runs the second step with the new password.
+
+The generic proxy reads the versioned OpenAPI contract and only relays the probes of the API (`/health`, `/ready`, see below). It filters transport headers, disables caching and does not follow redirects. Its timeout is 15 seconds.
 
 ## Data and persistence
 
-The following sources and limitations describe the associated BFF, which determines persistence for the displayed data.
+This repository defines no database of its own. The authentication API owns the sign-in state: it checks passwords, second factors and passkeys in PostgreSQL, keeps one-time tokens and the session state in Redis, signs the session JWTs and e-mails the recovery links. Accounts, roles and every administration operation belong to the business API, which this front never calls.
 
-Core supplies identity and session operations. The BFF SQL repositories also read users and roles and perform some password and group mutations. The first-sign-in flow uses PostgreSQL and Redis. Data access is therefore a mixture of HTTP and direct database operations.
-
-Monitoring, backups, application logs and system policy described in administration requirements are not guaranteed by this contract. SQL access requires a compatible schema, including `group_members`; this name differs from `group_users` used in other contracts.
-
-React state manages display and pending operations. This repository defines no business database of its own; save guarantees come from the BFF and its sources described above.
+React state manages display and pending operations. The only state this front stores is in cookies: the shared `accessToken` / `refreshToken` pair and the short-lived tokens of a sign-in in progress (`passwordChangeToken`, `twoFactorToken`, `twoFactorSetupToken`).
 
 ## Installation and local startup
 
@@ -62,15 +62,15 @@ Private `@mairie360/*` dependencies require GitHub Packages access. Set `NODE_AU
 npm ci
 ```
 
-Create `.env.local` in the repository root. Example for BFFs running on the same machine:
+Create `.env.local` in the repository root. Example for an authentication API running on the same machine:
 
 ```dotenv
-BFF_USER_API_URL=http://localhost:4000
+AUTH_API_URL=http://localhost:3007
 DASHBOARD_FRONT_URL=http://localhost:5008/
 PROJECT_FRONT_URL=http://localhost:5001/
 ```
 
-Start BFF User, the only BFF this web service calls, then start the web service. Port `5000` below is an explicit local choice to avoid collisions; it is not a claim about ports in every Compose file.
+Start the authentication API, the only service this web service calls, then start the web service. Port `5000` below is an explicit local choice to avoid collisions; it is not a claim about ports in every Compose file.
 
 ```bash
 npm run dev -- --port 5000
@@ -89,56 +89,45 @@ Values below are local examples or explicitly described behavior, not production
 
 | Variable or precedence | Example / stated fallback | Purpose |
 | --- | --- | --- |
-| `BFF_USER_API_URL` → `USER_BFF_URL` | http://localhost:4000 | Left-to-right precedence; explicitly configure an HTTP(S) URL. Missing or invalid configuration returns an uncached 503 without an upstream call. |
+| `AUTH_API_URL` | http://localhost:3007 | Base URL of the authentication API, the only upstream; an explicit HTTP(S) URL without credentials, query or fragment. Missing or invalid configuration returns an uncached 503 without an upstream call. `BFF_USER_API_URL` / `USER_BFF_URL` are no longer read. |
 | `COOKIE_DOMAIN` | — | Shared cookie domain; required for sign-in in production and must match the frontend domain used for logout. Local development may use host-only cookies. |
-| `TRUST_INGRESS_IP_HEADERS` | `false` | Set to `true` only when the frontend is reachable exclusively through an ingress that owns `X-Forwarded-For` and `X-Real-IP` (with direct pod access blocked). Then the login, password-change and proxied routes relay those headers to BFF User for per-client rate limiting. Direct/local requests discard them by default. BFF User must separately trust its proxy; this frontend flag does not configure the BFF. |
+| `TRUST_INGRESS_IP_HEADERS` | `false` | Set to `true` only when the frontend is reachable exclusively through an ingress that owns `X-Forwarded-For` and `X-Real-IP` (with direct pod access blocked). Then the sign-in, password-change, session and proxied routes relay those headers to the authentication API, which rate limits per client address. Direct/local requests discard them by default. The API must separately trust this front as a proxy (`TRUSTED_PROXIES`); this flag does not configure it. |
 | `DASHBOARD_FRONT_URL` | — | Default destination when `redirect` is absent or invalid. Required unless an explicit allowed return URL is supplied. |
 | `PROJECT_FRONT_URL` | — | Projects origin allowed for an explicit `redirect`; no longer the default. |
 | `*_FRONT_URL` | — | Runtime-configured public front origins accepted for the `redirect` destination; these values are read on the server, not sent to the browser. |
 
-Inside a container, `localhost` refers to that container. Use the BFF service DNS name on the Docker network or a reachable host address. Compose files sometimes include other services and legacy settings; check effective URLs and ports before using them.
+Inside a container, `localhost` refers to that container. Use the DNS name of the API service on the Docker network (`http://auth-api:3000` in the Compose files of this repository) or a reachable host address.
 
 ## Routes and data contract
 
-Inventory extracted from `contracts/openapi.json`, rebuilt from the published `@mairie360/bff-user-openapi` package pinned in `package.json`. Replace brace parameters with real identifiers. Detailed types and required fields are defined in that contract. The package (orval output) only types success responses, shown as `2XX`, plus responses modelled per status such as `412`: errors, formats and response headers are not part of it.
+Inventory extracted from `contracts/openapi.json`, rebuilt from the published `@mairie360/auth-api-openapi` package pinned in `package.json`. Replace brace parameters with real identifiers. Detailed types and required fields are defined in that contract. The package (orval output) only types success responses, shown as `2XX`: refusals (plain text), formats and response headers are not part of it.
 
-These data paths are exposed at the same origin through the proxy; Next.js pages are separate. The relay accepts only operations declared by the consumed BFF contract, and among them only its allow-list (MAIR-700, `src/lib/relayed-paths.ts`): `/auth/*` (except the retired `/auth/keycloak`), `/me`, `/session/me`, `/user/me/passkeys`, `/user/me/passkeys/options`, `/health` and `/check_apis`. Every other operation of the contract, all `/admin/*` routes included, answers 404 without contacting the BFF: administration goes through the administration console only. `/openapi.json` and `/swagger.json` are not declared and return uncached404 without contacting the BFF, including when a session cookie or Authorization header is supplied. Open the `/docs` Swagger UI directly on the BFF.
+The browser never reaches these operations directly, except the two probes. Every operation that opens, renews or ends a session answers tokens in a header or a body, so it is only called by the route handlers of `src/app/api/`, which keep the tokens in HttpOnly cookies. The catch-all relay (`src/app/[...path]/route.ts`) only serves its allow-list (`src/lib/relayed-paths.ts`): `/health` and `/ready`. Every other path, contract operations included, answers 404 without contacting the API; a method the contract does not declare answers 405. The business routes the former BFF relayed (`/me`, `/session/me`, `/check_apis`, `/admin/*`) are gone: the other fronts read them through their own BFF.
 
 | Method | Path | Declared body | Declared statuses |
 | --- | --- | --- | --- |
-| POST | `/auth/force_change_password` | application/json | 2XX |
-| POST | `/auth/login` | application/json | 2XX, 412 |
-| POST | `/auth/logout` | — | 2XX |
-| POST | `/auth/register` | application/json | 2XX |
-| GET | `/admin/groups` | — | 2XX |
-| POST | `/admin/groups` | application/json | 2XX |
-| DELETE | `/admin/groups/{groupId}` | — | 2XX |
-| GET | `/admin/groups/{groupId}` | — | 2XX |
-| PATCH | `/admin/groups/{groupId}` | application/json | 2XX |
-| GET | `/admin/groups/{groupId}/users` | — | 2XX |
-| POST | `/admin/groups/{groupId}/users` | application/json | 2XX |
-| DELETE | `/admin/groups/{groupId}/users/{userId}` | — | 2XX |
-| GET | `/admin/roles` | — | 2XX |
-| POST | `/admin/roles` | application/json | 2XX |
-| DELETE | `/admin/roles/{roleId}` | — | 2XX |
-| PATCH | `/admin/roles/{roleId}` | application/json | 2XX |
-| PUT | `/admin/roles/{roleId}` | application/json | 2XX |
-| GET | `/admin/sessions` | — | 2XX |
-| GET | `/admin/sessions/history` | — | 2XX |
-| POST | `/admin/sessions/refresh` | application/json | 2XX |
-| POST | `/admin/sessions/revoke` | application/json | 2XX |
-| GET | `/admin/users` | — | 2XX |
-| POST | `/admin/users` | application/json | 2XX |
-| DELETE | `/admin/users/{userId}` | — | 2XX |
-| PATCH | `/admin/users/{userId}` | application/json | 2XX |
-| PATCH | `/admin/users/{userId}/password` | application/json | 2XX |
-| POST | `/admin/users/{userId}/roles` | application/json | 2XX |
-| DELETE | `/admin/users/{userId}/roles/{roleId}` | — | 2XX |
-| GET | `/check_apis` | — | 2XX |
+| POST | `/api/v1/auth/2fa/confirm` | application/json | 2XX |
+| POST | `/api/v1/auth/2fa/setup` | application/json | 2XX |
+| POST | `/api/v1/auth/confirm_email` | application/json | 2XX |
+| POST | `/api/v1/auth/force_change_password` | application/json | 2XX |
+| POST | `/api/v1/auth/forgot_password` | application/json | 2XX |
+| GET | `/api/v1/auth/jwks` | — | 2XX |
+| POST | `/api/v1/auth/login` | application/json | 2XX |
+| POST | `/api/v1/auth/login/2fa` | application/json | 2XX |
+| POST | `/api/v1/auth/logout` | application/json | 2XX |
+| POST | `/api/v1/auth/passkey` | application/json | 2XX |
+| POST | `/api/v1/auth/passkey/options` | — | 2XX |
+| POST | `/api/v1/auth/passkey/setup` | application/json | 2XX |
+| POST | `/api/v1/auth/passkey/setup/options` | application/json | 2XX |
+| POST | `/api/v1/auth/reset_password` | application/json | 2XX |
+| POST | `/api/v1/sessions/refresh` | application/json | 2XX |
+| POST | `/api/v1/user/me/passkeys/` | application/json | 2XX |
+| POST | `/api/v1/user/me/passkeys/options/` | — | 2XX |
+| PATCH | `/api/v1/user/me/passkeys/{id}/` | application/json | 2XX |
+| GET | `/api/v1/user/me/security-alert/` | — | 2XX |
+| POST | `/api/v1/user/me/security-alert/{alertId}/acknowledge/` | — | 2XX |
 | GET | `/health` | — | 2XX |
-| GET | `/me` | — | 2XX |
-| GET | `/session/me` | — | 2XX |
-| GET | `/user/{userId}/about` | — | 2XX |
+| GET | `/ready` | — | 2XX |
 
 ### Pages and local adapters
 
@@ -177,22 +166,22 @@ Native loopback verification uses a disposable cookie jar; it is not proof
 of real authentication, global revocation or deployment. RGAA work remains
 separate; existing main checks are neither disabled nor reconfigured.
 
-Browser authentication mutations require `Sec-Fetch-Site: same-origin`; a supplied `Origin` must match the public `LOGIN_FRONT_URL`, or the request origin when that URL is unset. Login and first-password-change POSTs require the `application/json` media type (a charset is accepted). The dedicated handlers, password-change alias and matching contract proxy operations apply the checks before parsing a body or contacting BFF User. Invalid origin metadata returns uncached403; a simple form media type returns uncached415. Neither refusal changes a cookie. Logout POSTs remain bodyless; reading the standalone logout page still waits for the existing explicit action.
+Browser authentication mutations require `Sec-Fetch-Site: same-origin`; a supplied `Origin` must match the public `LOGIN_FRONT_URL`, or the request origin when that URL is unset. Login and first-password-change POSTs require the `application/json` media type (a charset is accepted). The handlers apply the checks before parsing a body or contacting the authentication API. Invalid origin metadata returns an uncached 403; a simple form media type returns an uncached 415. Neither refusal changes a cookie.
 
-The `accessToken` cookie is HttpOnly, SameSite strict, scoped to `/` and Secure in production. Its lifetime never exceeds the JWT `exp` or 24 hours; opaque or malformed access tokens receive a one-hour fallback, and expired JWTs are rejected. The sign-in adapter accepts the current BFF User `accessToken`/`refreshToken` Set-Cookie pair, then applies the frontend's own shared domain and cookie scopes. An upstream access-cookie lifetime also bounds the local cookie. An incomplete, deleted, expired, ambiguous or malformed cookie pair is refused without falling back to conflicting legacy credentials. Without session cookies, the older published Bearer-header/`refresh_token`-body protocol remains supported. Tokens are never returned to browser JavaScript, and unrelated BFF cookies are not copied.
+The `accessToken` cookie is HttpOnly, SameSite strict, scoped to `/` and Secure in production. Its lifetime never exceeds the JWT `exp` or 24 hours; opaque or malformed access tokens receive a one-hour fallback, and expired JWTs are rejected. The sign-in handlers read the session the authentication API hands over (`src/lib/auth-api-session.ts`): the access JWT of the `Authorization: Bearer` response header and the `refresh_token` of the body, then apply the frontend's own shared domain and cookie scopes. A missing or malformed header or token opens no session (502), and cookies set by the upstream are never adopted nor forwarded.
 
-The refresh token is kept in a separate HttpOnly, SameSite strict, session-only `refreshToken` cookie scoped to `/api` on the same configured domain, as required by MAIR-266. Logout expires both frontend cookies. This storage does not yet enable transparent refresh or prove server-side revocation. Since MAIR-509 the pinned contract is the dev package of BFF User `main` (`0.0.0-dev.<sha>`), which declares `/auth/refresh` and cookie-only login (`AuthSessionResponse`); the Bearer-header/`refresh_token`-body protocol of `0.5.0` is only kept as a fallback for replies without session cookies. The test stacks run BFF User, Core API and the database on the moving tag of the stage under test, `${UPSTREAM_TAG:-dev}` (MAIR-998). Header parsing uses the actually published cookie protocol, without adding a DTO or operation. Second step of a protected account (MAIR-806): a `202 {"status":"2fa_required","token"}` from BFF User opens no session; `/api/auth/login` keeps the login token in the `twoFactorToken` cookie (HttpOnly, SameSite strict, scoped to `/api/auth`, 5 minutes, like Core's token) and answers `{ requiresTwoFactor: true }`, then `/api/auth/login/2fa` reads that cookie, sends `{ token, code }` (6-digit code or backup code) to BFF User `/auth/login/2fa` and opens the session like the login. It maps the BFF refusals to French answers: a wrong code is `401 { reason: "wrong-code" }`, a spent backup code (BFF detail `body.code`) `401 { reason: "spent-backup-code" }`, a login session that is over (detail `body.token`, or no cookie) `401 { restartLogin: true }` and the cookie is cleared, a rate limit `429` with `retryAfter` (the `Retry-After` of the BFF). Mandatory enrolment (MAIR-809): a `202 {"status":"2fa_setup_required","token","policy"}` (the instance requires a second factor and the account has none) keeps the enrolment token in the `twoFactorSetupToken` cookie (same attributes as `twoFactorToken`) and answers `{ requiresTwoFactorSetup: true, policy: { totp, passkey, backupCodes } }` (the policy is omitted when the BFF sends none or an incomplete one). `/api/auth/2fa/setup` sends the token to BFF User `/auth/2fa/setup` and returns only `{ secret, otpauthUri }`; `/api/auth/2fa/confirm` sends `{ token, code }` to `/auth/2fa/confirm`, opens the session cookies and returns the ten backup codes once (`{ success, backupCodes }`). A wrong first code is `401 { reason: "wrong-code" }` and keeps the token; an over token (detail `body.token`), a missing cookie, a `404` or a `409` answer `restartLogin` and clear the cookie; a `429` carries `retryAfter`. The shared mapping of refusals lives in `src/lib/bff-refusal.ts`. Passkey proposal (MAIR-811, F8): `/api/auth/login` and `/api/auth/login/2fa` add `passkeyOffer: { allowed, registered }` to their success answer when BFF User sends `passkey_offer` (two booleans, nothing else). `/api/passkeys/options`, `/api/passkeys` and `/api/passkeys/name` send the session of the `accessToken` cookie as a Bearer to BFF User `POST /user/me/passkeys/options`, `POST /user/me/passkeys` (provisional name « Passkey Mairie 360 », answers `{ id, label, provider }`) and `PATCH /user/me/passkeys/{passkeyId}` (the name kept); without a session they answer `401 { reason: "session" }` without calling the BFF, and the refusals map to French messages (`src/lib/passkey-registration.ts`). `passwordChangeToken` is HttpOnly, scoped to `/api/auth` and expires after 10 minutes. Successful password change removes that cookie; the sign-in flow must then be completed. Dedicated adapters have a 10-second timeout and distinguish 502 and 504.
+The refresh token is kept in a separate HttpOnly, SameSite strict `refreshToken` cookie scoped to `/api` on the same configured domain. `POST /api/auth/refresh` renews the session at the authentication API (`POST /api/v1/sessions/refresh`, which rotates the refresh token) and `POST /api/auth/logout` ends it there (`POST /api/v1/auth/logout`, the refresh token alone) before expiring both cookies. The test stacks run the authentication API and the database on the moving tag of the stage under test, `${UPSTREAM_TAG:-dev}`.
 
-The generic proxy returns 400 for an invalid path, 404 for a path outside the contract, 405 for a disallowed method and 502 when the service is unreachable or times out. Upstream responses are preserved, including empty 204/205/304 bodies.
+The generic proxy returns 400 for an invalid path, 404 for a path outside its allow-list, 405 for a disallowed method and 502 when the API is unreachable or times out. The responses of the probes are preserved.
 
 Every response carries `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy` and `Cross-Origin-Resource-Policy`, `Cross-Origin-Embedder-Policy` and `Cross-Origin-Opener-Policy` (`next.config.ts`), and `X-Powered-By` is disabled. [src/middleware.ts](../../src/middleware.ts) adds a `Content-Security-Policy` with a per-request nonce to every page (the sign-in page is public, so there is no authentication gate), which Next.js applies to its scripts. Pages are therefore rendered on demand (`dynamic = "force-dynamic"` in the layout). Stylesheets are limited to the origin and the nonce; only `style` attributes rendered by shared components are allowed through `style-src-attr 'unsafe-inline'`, and `next dev` also allows `'unsafe-eval'`. Any new external resource (image, font, API called from the browser) must be added to the policy in `src/lib/content-security-policy.ts`.
 
 ## Synchronization and verification
 
-The only contract is BFF User’s, as **published** in `@mairie360/bff-user-openapi`, pinned to an exact version: a release `X.Y.Z`, or, while no release is cut, the `0.0.0-dev.<sha>` package the CICD publishes for the current commit of its `main` (MAIR-509), or, once that commit is released on staging, the `0.0.0-staging.<sha40>` package of the same commit, preferred on a staging release for readability (MAIR-600; never `0.0.0-staging.<short sha>` or a range, never a copy from a BFF checkout, which can be ahead of what is published). After a new BFF User release or dev package:
+The only contract is the authentication API's, as **published** in `@mairie360/auth-api-openapi`, pinned to an exact version: a release `X.Y.Z`, or the `0.0.0-dev-<sha7>` package the CICD publishes for each commit of the API's `main`, or, once that commit is released on staging, its `0.0.0-staging.<sha7>` package (never a range, never a copy from a checkout of the API, which can be ahead of what is published). After a new release or dev package of the API:
 
 ```bash
-npm install --save-exact @mairie360/bff-user-openapi@<version>
+npm install --save-exact @mairie360/auth-api-openapi@<version>
 npm run contracts:sync
 npm run contracts:check
 npm test
@@ -200,9 +189,9 @@ npm run lint
 npm run build
 ```
 
-The package contains orval TypeScript, not `openapi.json`: [scripts/orval-contract.mjs](../../scripts/orval-contract.mjs) rebuilds the OpenAPI document from it and `contracts:sync` writes it to `contracts/openapi.json` (read by the proxy and the tests). `contracts:check` fails if the version is not an accepted exact version ([scripts/contract-version.mjs](../../scripts/contract-version.mjs)), if the installed package differs from `package.json`, if a second `@mairie360/bff-*-openapi` package appears or if the snapshot is stale. Route handlers import their types from `@mairie360/bff-user-openapi/model`. The `docker-compose*.yml` files do not move: they run `bff-user` on `${UPSTREAM_TAG:-dev}` (MAIR-998). `npm test` runs the Node tests and fails below 60% line, branch or function coverage of `src/**` (`test:contracts` runs the same tests without coverage).
+The package contains orval TypeScript, not `openapi.json`: [scripts/orval-contract.mjs](../../scripts/orval-contract.mjs) rebuilds the OpenAPI document from it and `contracts:sync` writes it to `contracts/openapi.json` (read by the proxy and the tests). `contracts:check` fails if the version is not an accepted exact version ([scripts/contract-version.mjs](../../scripts/contract-version.mjs)), if the installed package differs from `package.json`, if a `@mairie360/bff-*-openapi` package appears (this front has no BFF) or if the snapshot is stale. Route handlers import their types from `@mairie360/auth-api-openapi/model` and their paths from the `get…Url()` helpers of the package (`src/lib/auth-api.ts`). The `docker-compose*.yml` files do not move: they run `auth-api` on `${UPSTREAM_TAG:-dev}`.
 
-Unit tests run the route handlers and the proxy with the real `fetch` against a fake BFF User served over HTTP ([tests/support/contract-mock-server.cjs](../../tests/support/contract-mock-server.cjs)) and driven by `contracts/openapi.json`: any request outside the contract (path, method, parameter, body), any mocked response that does not match its declared status, or any call to another origin fails the test. Error responses, which the package does not attach to operations, are checked against its `ErrorResponse` model (`{ error: { code, message, details } }`, the envelope shared by every BFF). Every contract operation is exercised through the proxy. [tests/network-calls.test.cjs](../../tests/network-calls.test.cjs) inventories every network call in `src/` (server and browser): each must target a contract operation or a local route handler, BFF User is the only BFF and the proxy is the only dynamic call allowed. [tests/package-contract.test.cjs](../../tests/package-contract.test.cjs) checks the exact version, the snapshot and that the Docker stacks run BFF User on `${UPSTREAM_TAG:-dev}`. Coverage counts loaded modules, including the real Login and Logout TSX source loaded by their HTTP consumer suites; it does not certify every component or a deployed browser session.
+Unit tests run the route handlers and the proxy with the real `fetch` against a fake authentication API served over HTTP ([tests/support/contract-mock-server.cjs](../../tests/support/contract-mock-server.cjs)) and driven by `contracts/openapi.json`: any request outside the contract (path, method, parameter, body), any mocked success that does not match its schema, or any call to another origin fails the test. Refusals, which the package does not type, are mocked as the API sends them: `text/plain`. [tests/network-calls.test.cjs](../../tests/network-calls.test.cjs) lists every `fetch` of the source and fails on a call that is neither a declared operation reached through `authApiUrl()` nor a same-origin route handler, and on any upstream variable other than `AUTH_API_URL`.
 
 For documentation-only changes, check links, accuracy in both languages and `git diff --check`; do not regenerate contracts without changing the package version.
 
@@ -221,7 +210,7 @@ Before running Docker, check service variables, build secrets and networks in th
 ### End-to-end journeys (MAIR-603)
 
 `./e2e_test.sh` starts `docker-compose-e2e.yml` (the performance stack with a Playwright runner in
-place of k6) and runs the journeys of `e2e/`: sign-in of a returning agent and redirection to the requested front, first sign-in asking for a new password, refusal of wrong credentials and of a sign-in posted from another site, and refusal of the admin routes (`GET /admin/roles` through the proxy) to an agent without the admin role. The prod promotion runs the same script on
+place of k6) and runs the journeys of `e2e/` on the real authentication API: sign-in of a returning agent and redirection to the requested front, first sign-in asking for a new password, refusal of wrong credentials and of a sign-in posted from another site, renewal then closing of the session at the API, and a relay that only serves the probes. The prod promotion runs the same script on
 the verified `staging-<sha>` image (`e2e_tests` job, mairie360/CICD `actions/e2e/fronts`,
 MAIR-602) and blocks the release when a journey fails or when the folder is missing. The report
 (HTML, traces and videos of the failed journeys) is kept in `e2e-report/`. For local iterations,
@@ -231,9 +220,9 @@ start the stack with `docker compose -f docker-compose-e2e.yml up -d login-front
 
 ## Troubleshooting
 
-Associated BFF diagnostics: If sign-in works but administration fails, check `JWT_SECRET`, the stored role and SQL access. If first-sign-in password change fails, check Redis, the temporary token and PostgreSQL.
+If every sign-in answers 503, check `AUTH_API_URL` (and `COOKIE_DOMAIN` in production). A 502 or 504 means the API is unreachable or slow: check its `/ready` probe, which this front relays. A 502 on a sign-in while `/ready` answers means the API replied without the session this front expects: a success must carry the `Authorization: Bearer` response header and a `refresh_token` in its body (check that both are present, never log their values), and a proxy in between must not strip that header. If first-sign-in password change fails, check the temporary token (ten minutes) and the Redis of the API. A `429` comes from the rate limits of the API: check that it sees the real client address (`TRUST_INGRESS_IP_HEADERS` here, `TRUSTED_PROXIES` there).
 
-For a proxy error, compare the path and method with the inventory, then check the BFF URL and session. For a 401 after navigating between modules, check the `accessToken` cookie, its domain and BFF User. A 404 for a requirement described in `BACKEND.md` may refer to a feature that is only proposed.
+For a 401 after navigating between modules, check the `accessToken` cookie, its domain and the public key the other services verify it with (`JWT_PUBLIC_KEY`, the key of the authentication API). A 404 on a path such as `/me` is expected: this front no longer relays business routes.
 
 ## Repository reference
 
@@ -241,7 +230,8 @@ For a proxy error, compare the path and method with the inventory, then check th
 - [src/components/Login/Login.tsx](../../src/components/Login/Login.tsx)
 - [src/app/api/auth/login/route.ts](../../src/app/api/auth/login/route.ts)
 - [src/app/api/auth/force-change-password/route.ts](../../src/app/api/auth/force-change-password/route.ts)
-- [src/lib/bff-proxy.ts](../../src/lib/bff-proxy.ts)
+- [src/lib/auth-api.ts](../../src/lib/auth-api.ts)
+- [src/lib/auth-api-proxy.ts](../../src/lib/auth-api-proxy.ts)
 - [src/app/[...path]/route.ts](../../src/app/%5B...path%5D/route.ts)
 - [contracts/openapi.json](../../contracts/openapi.json)
 - [scripts/orval-contract.mjs](../../scripts/orval-contract.mjs)
@@ -257,9 +247,9 @@ Historical supplements: [BFF.md](../../BFF.md), [BACKEND.md](../../BACKEND.md). 
 
 ### Shared session owner
 
-Login now owns POST /api/auth/refresh and POST /api/auth/logout through the published optional server entry of lib-components. The configured eight frontend origins may delegate renewal using the existing HttpOnly refresh cookie. The User BFF URL, cookie domain and ingress IP trust policy retain their existing configuration. One Login process coordinates concurrent rotations and a short handover; cross-process coordination during a rolling update or scaling is not certified.
+Login owns POST /api/auth/refresh and POST /api/auth/logout through the server entry of lib-components, configured with `authApiUrl` (`src/lib/server-session.ts`): the renewal calls `POST /api/v1/sessions/refresh` and the logout `POST /api/v1/auth/logout` of the authentication API. The configured eight frontend origins may delegate renewal using the existing HttpOnly refresh cookie. One Login process coordinates concurrent rotations and a short handover; cross-process coordination during a rolling update or scaling is not certified.
 
-The owner handler distinguishes successful local cookie expiry from Core revocation by session_revoked. Unit/React/HTTP-mock evidence does not certify real Dev authentication, Core revocation or the identity provider.
+The owner handler reports `session_revoked: true` when the API ended the session (`204`), and `false` when no refresh cookie was left to end one: the cookies are cleared in both cases.
 
 ## Legal pages (MAIR-292)
 

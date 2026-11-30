@@ -3,10 +3,10 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import ts from 'typescript';
 
-// Reconstruit le contrat OpenAPI de BFF User à partir du paquet @mairie360/bff-user-openapi installé
-// (sortie orval : endpoints/*.ts + model/*.ts, sans openapi.json). Le contrat utilisé par le front est
-// donc celui de la version publiée épinglée dans package.json, jamais une copie d'un checkout du BFF.
-// Portage ESM de BFFs/BFF_user/tests/support/orval-contract.ts (même lecture, mêmes limites).
+// Rebuilds the OpenAPI contract of the authentication API from the installed @mairie360/auth-api-openapi
+// package (orval output: endpoints/*.ts + model/*.ts, no openapi.json). The contract this front uses is the
+// one of the published version pinned in package.json, never a copy of a checkout of the API.
+// ESM port of BFFs/BFF_user/tests/support/orval-contract.ts (same reading, same limits).
 //
 // Ce que la sortie orval ne conserve pas, et que ce contrat ne peut donc pas vérifier :
 // - le statut de succès est exposé sous la plage `2XX` ; les erreurs référencées (ApiErrorResponse) ne
@@ -17,7 +17,7 @@ import ts from 'typescript';
 // Les contraintes JSDoc (`@minimum`, `@minLength`, `@pattern`…), `@nullable`, les champs optionnels et
 // les enums sont conservés.
 
-export const PACKAGE_NAME = '@mairie360/bff-user-openapi';
+export const PACKAGE_NAME = '@mairie360/auth-api-openapi';
 const HTTP_METHODS = new Set(['get', 'post', 'put', 'patch', 'delete']);
 
 export function resolveOrvalPackage(packageName = PACKAGE_NAME, root = process.cwd()) {

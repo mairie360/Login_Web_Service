@@ -1,13 +1,13 @@
-import type { PasskeyRenameView } from '@mairie360/bff-user-openapi/model';
+import type { PasskeyRenameView } from '@mairie360/auth-api-openapi/model';
 import { NextRequest, NextResponse } from "next/server";
-import { bffUserOperations, bffUserUrl } from "../../../../lib/bff-user";
+import { authApiOperations, authApiUrl } from "../../../../lib/auth-api";
 import { rejectUnsafeAuthRequest } from "../../../../lib/auth-request";
-import { bffUnreachable, NO_STORE } from "../../../../lib/bff-refusal";
+import { upstreamUnreachable, NO_STORE } from "../../../../lib/auth-refusal";
 import { PASSKEY_LABEL_MAX_LENGTH, passkeyRefusal, signedInHeaders } from "../../../../lib/passkey-registration";
 
 type NameBody = { id?: unknown; label?: unknown };
 
-/** MAIR-811 F8, step 3: the name the agent keeps on the « Passkey enregistrée » screen (the manager by default). */
+/** F8, step 3: the name the agent keeps on the « Passkey enregistrée » screen (the manager by default). */
 export async function POST(request: NextRequest) {
   const rejected = rejectUnsafeAuthRequest(request, true);
   if (rejected) return rejected;
@@ -29,7 +29,7 @@ export async function POST(request: NextRequest) {
   if ("refused" in session) return session.refused;
 
   try {
-    const upstreamResponse = await fetch(bffUserUrl(bffUserOperations.getPatchUserMePasskeysPasskeyIdUrl(id)), {
+    const upstreamResponse = await fetch(authApiUrl(authApiOperations.getRenameMyPasskeyUrl(id)), {
       method: "PATCH",
       headers: session.headers,
       body: JSON.stringify({ label } satisfies PasskeyRenameView),
@@ -42,6 +42,6 @@ export async function POST(request: NextRequest) {
     if (!upstreamResponse.ok) return passkeyRefusal(upstreamResponse.status, "Le nom de la passkey n’a pas pu être enregistré.");
     return NextResponse.json({ label }, { headers: NO_STORE });
   } catch (error) {
-    return bffUnreachable(error);
+    return upstreamUnreachable(error);
   }
 }

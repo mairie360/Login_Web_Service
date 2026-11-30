@@ -7,18 +7,18 @@ const policy = require('./support/source-policy.cjs');
 const { requireTs } = require('./support/load-ts.cjs');
 const { OpenApiContract } = require('./support/openapi-contract.cjs');
 
-// Inventaire statique de tous les appels réseau du code source (serveur et navigateur). Chaque appel
-// doit être vérifiable contre le contrat du BFF :
-// - côté serveur, `fetch(bffUserUrl('/chemin'), { method })` vers une opération déclarée : BFF User est
-//   le seul BFF, et src/lib/bff-user.ts le seul endroit qui connaît son URL ;
-// - côté navigateur, `fetch('/chemin', { method })` same-origin vers un route handler de src/app/api
-//   (lui-même inventorié ici) ou vers une opération du contrat (relayée par le proxy) ;
-// - le proxy commun publié porte le seul transport générique, borné aux chemins du contrat.
-// Tout autre appel (URL absolue, construite, autre API réseau) fait échouer le test.
+// Static inventory of every network call of the source code (server and browser). Each call must be
+// checkable against the contract of the authentication API:
+// - on the server, `fetch(authApiUrl(authApiOperations.get…Url()), { method })` to a declared operation: the
+//   authentication API is the only upstream, and src/lib/auth-api.ts the only place that knows its URL;
+// - in the browser, a same-origin `fetch('/path', { method })` to a route handler of src/app/api (itself
+//   listed here) or to an operation of the contract relayed by the proxy;
+// - the shared published proxy carries the only generic transport, bounded to the relayed paths.
+// Any other call (absolute or built URL, another network API) fails the test.
 
 const ROOT = path.join(__dirname, '..');
 const contract = OpenApiContract.load(path.join(ROOT, 'contracts', 'openapi.json'));
-const PROXY_FILE = 'src/lib/bff-proxy.ts';
+const PROXY_FILE = 'src/lib/auth-api-proxy.ts';
 const FORBIDDEN_CALLS = new Set(['XMLHttpRequest', 'EventSource', 'WebSocket', 'sendBeacon', 'axios']);
 const FORBIDDEN_MODULES = /^(node:)?(http|https|net|tls|http2|dgram)$|^(axios|undici|node-fetch|ky|got)$/;
 
@@ -76,14 +76,14 @@ function describeCall(file, source, node) {
   }
   const where = `${file}:${source.getLineAndCharacterOfPosition(node.getStart()).line + 1}`;
   if (target && ts.isStringLiteralLike(target)) return { where, file, kind: 'same-origin', url: target.text, method };
-  if (target && ts.isCallExpression(target) && ts.isIdentifier(target.expression) && target.expression.text === 'bffUserUrl'
+  if (target && ts.isCallExpression(target) && ts.isIdentifier(target.expression) && target.expression.text === 'authApiUrl'
     && target.arguments.length === 1 && ts.isCallExpression(target.arguments[0])
-    && calleePath(target.arguments[0].expression)?.startsWith('bffUserOperations.get')) {
+    && calleePath(target.arguments[0].expression)?.startsWith('authApiOperations.get')) {
     // The path comes from a generated `get…Url()` helper of the published contract package.
     const helper = target.arguments[0].expression.name.text;
-    const generated = fs.readFileSync(path.join(ROOT, 'node_modules/@mairie360/bff-user-openapi/endpoints/bffUser.ts'), 'utf8');
+    const generated = fs.readFileSync(path.join(ROOT, 'node_modules/@mairie360/auth-api-openapi/endpoints/authAPIMairie360.ts'), 'utf8');
     const url = generated.match(new RegExp(`const ${helper} = [\\s\\S]*?url: \`([^\`]+)\``))?.[1];
-    return { where, file, kind: url ? 'bff' : 'dynamic', url: url ?? helper, method };
+    return { where, file, kind: url ? 'upstream' : 'dynamic', url: url ?? helper, method };
   }
   return { where, file, kind: 'dynamic', url: target?.getText(source), method };
 }
@@ -100,37 +100,37 @@ test('no network API other than fetch is used in src/', () => {
   assert.deepEqual(forbidden, []);
 });
 
-test('every fetch call is a verifiable call: BFF operation, same-origin route, or the contract-gated proxy', () => {
-  // Le transport générique appartient au paquet publié ; tous les fetch locaux restent littéraux.
+test('every fetch call is a verifiable call: API operation, same-origin route, or the contract-gated proxy', () => {
+  // The generic transport belongs to the published package; every local fetch stays literal.
   const unverifiable = calls.filter((call) => call.kind === 'dynamic' || call.method === null);
   assert.deepEqual(unverifiable.map(({ where, url }) => `${where} fetch(${url})`), []);
   assert.equal(calls.filter((call) => call.kind === 'dynamic').length, 0, 'generic forwarding belongs to the published server entry');
 });
 
-test('server-side BFF calls go through bffUserUrl to operations declared in the BFF User contract', () => {
-  const serverCalls = calls.filter((call) => call.kind === 'bff');
+test('server-side calls go through authApiUrl to operations declared in the authentication API contract', () => {
+  const serverCalls = calls.filter((call) => call.kind === 'upstream');
   assert.ok(serverCalls.length > 0);
   for (const call of serverCalls) {
-    assert.ok(contract.match(call.method, call.url), `${call.where}: ${call.method} ${call.url} absent du contrat ${contract.title}`);
-    assert.ok(!call.file.startsWith('src/components/'), `${call.where}: appel au BFF depuis un composant navigateur`);
+    assert.ok(contract.match(call.method, call.url), `${call.where}: ${call.method} ${call.url} is not in the contract ${contract.title}`);
+    assert.ok(!call.file.startsWith('src/components/'), `${call.where}: the API is called from a browser component`);
   }
   assert.deepEqual(serverCalls.map(({ file, method, url }) => `${file} ${method} ${url}`).sort(), [
-    'src/app/api/auth/2fa/confirm/route.ts POST /auth/2fa/confirm',
-    'src/app/api/auth/2fa/setup/route.ts POST /auth/2fa/setup',
-    'src/app/api/auth/force-change-password/route.ts POST /auth/force_change_password',
-    'src/app/api/auth/forgot-password/route.ts POST /auth/forgot_password',
-    'src/app/api/auth/login/2fa/route.ts POST /auth/login/2fa',
-    'src/app/api/auth/login/route.ts POST /auth/login',
-    'src/app/api/auth/passkey/options/route.ts POST /auth/passkey/options',
-    'src/app/api/auth/passkey/route.ts POST /auth/passkey',
-    'src/app/api/auth/passkey/setup/options/route.ts POST /auth/passkey/setup/options',
-    'src/app/api/auth/passkey/setup/route.ts POST /auth/passkey/setup',
-    'src/app/api/auth/reset-password/route.ts POST /auth/reset_password',
-    'src/app/api/passkeys/name/route.ts PATCH /user/me/passkeys/${passkeyId}',
-    'src/app/api/passkeys/options/route.ts POST /user/me/passkeys/options',
-    'src/app/api/passkeys/route.ts POST /user/me/passkeys',
-    'src/app/api/security-alert/acknowledge/route.ts POST /user/me/security-alert/${alertId}/acknowledge',
-    'src/app/api/security-alert/route.ts GET /user/me/security-alert',
+    'src/app/api/auth/2fa/confirm/route.ts POST /api/v1/auth/2fa/confirm',
+    'src/app/api/auth/2fa/setup/route.ts POST /api/v1/auth/2fa/setup',
+    'src/app/api/auth/force-change-password/route.ts POST /api/v1/auth/force_change_password',
+    'src/app/api/auth/forgot-password/route.ts POST /api/v1/auth/forgot_password',
+    'src/app/api/auth/login/2fa/route.ts POST /api/v1/auth/login/2fa',
+    'src/app/api/auth/login/route.ts POST /api/v1/auth/login',
+    'src/app/api/auth/passkey/options/route.ts POST /api/v1/auth/passkey/options',
+    'src/app/api/auth/passkey/route.ts POST /api/v1/auth/passkey',
+    'src/app/api/auth/passkey/setup/options/route.ts POST /api/v1/auth/passkey/setup/options',
+    'src/app/api/auth/passkey/setup/route.ts POST /api/v1/auth/passkey/setup',
+    'src/app/api/auth/reset-password/route.ts POST /api/v1/auth/reset_password',
+    'src/app/api/passkeys/name/route.ts PATCH /api/v1/user/me/passkeys/${id}/',
+    'src/app/api/passkeys/options/route.ts POST /api/v1/user/me/passkeys/options/',
+    'src/app/api/passkeys/route.ts POST /api/v1/user/me/passkeys/',
+    'src/app/api/security-alert/acknowledge/route.ts POST /api/v1/user/me/security-alert/${alertId}/acknowledge/',
+    'src/app/api/security-alert/route.ts GET /api/v1/user/me/security-alert/',
   ]);
 });
 
@@ -139,12 +139,12 @@ test('browser calls stay same-origin and land on an existing route handler or a 
   assert.ok(browserCalls.length > 0);
   for (const call of browserCalls) {
     const url = new URL(call.url, 'http://front.invalid');
-    assert.equal(url.origin, 'http://front.invalid', `${call.where}: ${call.url} n'est pas same-origin`);
+    assert.equal(url.origin, 'http://front.invalid', `${call.where}: ${call.url} is not same-origin`);
     const handlerFile = routeHandlerFile(url.pathname);
     if (handlerFile) {
-      assert.equal(typeof requireTs(handlerFile)[call.method], 'function', `${call.where}: ${handlerFile} n'exporte pas ${call.method}`);
+      assert.equal(typeof requireTs(handlerFile)[call.method], 'function', `${call.where}: ${handlerFile} does not export ${call.method}`);
     } else {
-      assert.ok(contract.match(call.method, url.pathname), `${call.where}: ${call.method} ${url.pathname} n'est ni un route handler ni une opération du contrat`);
+      assert.ok(contract.match(call.method, url.pathname), `${call.where}: ${call.method} ${url.pathname} is neither a route handler nor an operation of the contract`);
     }
   }
   assert.deepEqual(browserCalls.map(({ file, method, url }) => `${file} ${method} ${url}`).sort(), [
@@ -167,15 +167,15 @@ test('browser calls stay same-origin and land on an existing route handler or a 
   ]);
 });
 
-test('BFF User is the only BFF: one URL module, and the proxy forwards to it', () => {
-  const bffEnvironment = new Map();
+test('MAIR-1238 the authentication API is the only upstream: one URL module, no BFF variable, and the proxy forwards to it', () => {
+  const upstreamEnvironment = new Map();
   for (const file of sourceFiles(path.join(ROOT, 'src'))) {
     const relative = path.relative(ROOT, file).split(path.sep).join('/');
-    for (const name of policy.envNames(policy.parse(relative)).filter(name => typeof name === 'string' && name.includes('BFF'))) {
-      bffEnvironment.set(`${relative} ${name}`, true);
+    for (const name of policy.envNames(policy.parse(relative)).filter(name => typeof name === 'string' && /BFF|_API_URL$/.test(name))) {
+      upstreamEnvironment.set(`${relative} ${name}`, true);
     }
   }
-  assert.deepEqual([...bffEnvironment.keys()].sort(), ['src/lib/bff-user.ts BFF_USER_API_URL', 'src/lib/bff-user.ts USER_BFF_URL']);
+  assert.deepEqual([...upstreamEnvironment.keys()].sort(), ['src/lib/auth-api.ts AUTH_API_URL']);
   const source = policy.parse(PROXY_FILE);
   const forwards = policy.calls(source, 'proxyPublishedBffRequest');
   assert.equal(forwards.length, 1);
@@ -183,18 +183,18 @@ test('BFF User is the only BFF: one URL module, and the proxy forwards to it', (
   const config = forwards[0].arguments[2];
   assert.ok(ts.isObjectLiteralExpression(config));
   const properties = new Map(config.properties.filter(ts.isPropertyAssignment).map(p => [policy.propertyName(p.name), p.initializer.getText(source)]));
-  assert.equal(properties.get('baseUrl'), 'configuredBffUrl');
-  assert.equal(properties.get('paths'), 'relayedPaths'); // MAIR-700: the allow-list of src/lib/relayed-paths.ts
+  assert.equal(properties.get('baseUrl'), 'configuredAuthApiUrl');
+  assert.equal(properties.get('paths'), 'relayedPaths'); // the allow-list of src/lib/relayed-paths.ts
   assert.equal(properties.get('trustedHeaders'), 'trustedClientIpHeaders');
   assert.match(properties.get('loginUrl'), /process\.env\.LOGIN_FRONT_URL/);
   assert.match(properties.get('frontUrl'), /process\.env\.LOGIN_FRONT_URL/);
   assert.match(fs.readFileSync(path.join(ROOT, PROXY_FILE), 'utf8'), /from '@mairie360\/lib-components\/next'/);
-  const proxy = requireTs(PROXY_FILE).proxyBffRequest;
+  const proxy = requireTs(PROXY_FILE).proxyAuthApiRequest;
   for (const file of ['src/app/[...path]/route.ts','src/app/[...path]/route.ts']) {
     const exports = requireTs(file);
     for (const method of [...new Set(contract.operations().map(x => x.method)), 'HEAD']) assert.equal(exports[method], proxy);
   }
-  assert.equal(requireTs(PROXY_FILE).configuredBffUrl, requireTs('src/lib/bff-user.ts').configuredBffUrl);
+  assert.equal(requireTs(PROXY_FILE).configuredAuthApiUrl, requireTs('src/lib/auth-api.ts').configuredAuthApiUrl);
 });
 
 test('Next.js config adds no rewrite or redirect that would bypass the contract-gated proxy', () => {

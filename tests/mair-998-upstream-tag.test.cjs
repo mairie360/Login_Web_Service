@@ -1,5 +1,5 @@
 'use strict';
-// MAIR-998: the compose stacks run the upstream images (database, APIs, BFFs) of the stage under
+// MAIR-998: the compose stacks run the upstream images (database, authentication API) of the stage under
 // test instead of pinned versions: `ghcr.io/mairie360/<name>:${UPSTREAM_TAG:-dev}`, which
 // mairie360/CICD sets to `dev` (PRs, main), `staging` (promote-staging gates) or `latest`
 // (promote-prod gates). Nothing has to be re-pinned when an upstream releases, and the contract

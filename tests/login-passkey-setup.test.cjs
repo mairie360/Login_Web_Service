@@ -5,12 +5,12 @@ const { requireTs } = require('./support/load-ts.cjs');
 const { POST: options } = requireTs('src/app/api/auth/passkey/setup/options/route.ts');
 const { POST: setup } = requireTs('src/app/api/auth/passkey/setup/route.ts');
 const originalFetch = global.fetch;
-const originalBffUrl = process.env.BFF_USER_API_URL;
+const originalApiUrl = process.env.AUTH_API_URL;
 const originalCookieDomain = process.env.COOKIE_DOMAIN;
-beforeEach(() => { process.env.BFF_USER_API_URL = 'http://bff.example'; delete process.env.COOKIE_DOMAIN; });
+beforeEach(() => { process.env.AUTH_API_URL = 'http://auth.example'; delete process.env.COOKIE_DOMAIN; });
 afterEach(() => {
   global.fetch = originalFetch;
-  if (originalBffUrl === undefined) delete process.env.BFF_USER_API_URL; else process.env.BFF_USER_API_URL = originalBffUrl;
+  if (originalApiUrl === undefined) delete process.env.AUTH_API_URL; else process.env.AUTH_API_URL = originalApiUrl;
   if (originalCookieDomain === undefined) delete process.env.COOKIE_DOMAIN; else process.env.COOKIE_DOMAIN = originalCookieDomain;
 });
 
@@ -19,14 +19,15 @@ const COOKIE = `twoFactorSetupToken=${TOKEN}`;
 const optionsRequest = (cookie = COOKIE) => new NextRequest('http://localhost/api/auth/passkey/setup/options', { method: 'POST', headers: { 'Sec-Fetch-Site': 'same-origin', ...(cookie ? { cookie } : {}) } });
 const setupRequest = (body, cookie = COOKIE) => new NextRequest('http://localhost/api/auth/passkey/setup', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Sec-Fetch-Site': 'same-origin', ...(cookie ? { cookie } : {}) }, body: typeof body === 'string' ? body : JSON.stringify(body) });
 const CREDENTIAL = { id: 'cred', rawId: 'AQ', type: 'public-key', response: { attestationObject: 'Ag', clientDataJSON: 'Aw' } };
-const bffError = (status, path, extra = {}) => Response.json({ error: { code: 'X', message: 'x', details: path ? [{ path, message: 'x' }] : [] } }, { status, ...extra });
-const session = () => new Response(JSON.stringify({}), { status: 200, headers: new Headers([['content-type', 'application/json'], ['set-cookie', 'accessToken=access-fixture; Path=/; Max-Age=900; HttpOnly'], ['set-cookie', 'refreshToken=refresh-fixture; Path=/; Max-Age=86400; HttpOnly']]) });
+// The API refuses in text/plain; three of its 401 texts are told apart from a wrong code.
+const apiError = (status, text = 'Technical english refusal.', extra = {}) => new Response(text, { status, ...extra, headers: { 'Content-Type': 'text/plain', ...extra.headers } });
+const session = () => Response.json({ refresh_token: 'refresh-fixture' }, { headers: { Authorization: 'Bearer access-fixture' } });
 
-test('MAIR-809 passkey setup options: the enrolment token of the cookie goes to the BFF, only the options come back', async () => {
+test('MAIR-809 passkey setup options: the enrolment token of the cookie goes to the API, only the options come back', async () => {
   let sent;
   global.fetch = async (url, init) => { sent = { url: String(url), body: JSON.parse(init.body) }; return Response.json({ options: { publicKey: { challenge: 'AQID' } }, extra: 'dropped' }); };
   const result = await options(optionsRequest());
-  assert.equal(sent.url, 'http://bff.example/auth/passkey/setup/options');
+  assert.equal(sent.url, 'http://auth.example/api/v1/auth/passkey/setup/options');
   assert.deepEqual(sent.body, { token: TOKEN });
   assert.equal(result.status, 200);
   assert.deepEqual(await result.json(), { options: { publicKey: { challenge: 'AQID' } } });
@@ -36,7 +37,7 @@ test('MAIR-809 passkey setup options: the enrolment token of the cookie goes to 
 
 test('MAIR-809 passkey setup options: no cookie or a token that is over sends the agent back to the password', async () => {
   let called = false;
-  global.fetch = async () => { called = true; return bffError(401, 'body.token'); };
+  global.fetch = async () => { called = true; return apiError(401, 'Invalid or expired enrolment token.'); };
   const none = await options(optionsRequest(''));
   assert.deepEqual([none.status, (await none.json()).restartLogin, called], [401, true, false]);
   const over = await options(optionsRequest());
@@ -46,7 +47,7 @@ test('MAIR-809 passkey setup options: no cookie or a token that is over sends th
 test('MAIR-809 passkey setup options: refusals keep their status with a French message', async () => {
   const table = [[409, 409, true], [403, 403, undefined], [503, 503, undefined], [429, 429, undefined], [500, 500, undefined]];
   for (const [upstream, status, restart] of table) {
-    global.fetch = async () => bffError(upstream, undefined, upstream === 429 ? { headers: { 'Retry-After': '7' } } : {});
+    global.fetch = async () => apiError(upstream, undefined, upstream === 429 ? { headers: { 'Retry-After': '7' } } : {});
     const result = await options(optionsRequest());
     const body = await result.json();
     assert.equal(result.status, status);
@@ -70,11 +71,11 @@ test('MAIR-809 passkey setup options: a cross-site request is refused before any
   assert.equal(called, false);
 });
 
-test('MAIR-809 passkey setup: token, name and browser answer go to the BFF, the session opens in cookies and the token is forgotten', async () => {
+test('MAIR-809 passkey setup: token, name and browser answer go to the API, the session opens in cookies and the token is forgotten', async () => {
   let sent;
   global.fetch = async (url, init) => { sent = { url: String(url), body: JSON.parse(init.body) }; return session(); };
   const result = await setup(setupRequest({ label: '  Ordinateur du bureau ', credential: CREDENTIAL }));
-  assert.equal(sent.url, 'http://bff.example/auth/passkey/setup');
+  assert.equal(sent.url, 'http://auth.example/api/v1/auth/passkey/setup');
   assert.deepEqual(sent.body, { token: TOKEN, label: 'Ordinateur du bureau', credential: CREDENTIAL });
   assert.equal(result.status, 200);
   assert.deepEqual(await result.json(), { success: true });
@@ -84,7 +85,7 @@ test('MAIR-809 passkey setup: token, name and browser answer go to the BFF, the 
   assert.equal(result.headers.get('cache-control'), 'no-store');
 });
 
-test('MAIR-809 passkey setup: a body that is not an object, a missing or oversized name, or a missing credential never reach the BFF', async () => {
+test('MAIR-809 passkey setup: a body that is not an object, a missing or oversized name, or a missing credential never reach the API', async () => {
   let called = false;
   global.fetch = async () => { called = true; return session(); };
   const bodies = ['null', '[]', '{', { credential: CREDENTIAL }, { label: '   ', credential: CREDENTIAL }, { label: 'x'.repeat(101), credential: CREDENTIAL }, { label: 'ok' }, { label: 'ok', credential: [] }, { label: 7, credential: CREDENTIAL }];
@@ -98,26 +99,26 @@ test('MAIR-809 passkey setup: no cookie, a token over (401 body.token, 404) or a
   const none = await setup(setupRequest({ label: 'a', credential: CREDENTIAL }, ''));
   assert.deepEqual([none.status, (await none.json()).restartLogin], [401, true]);
   for (const [upstream, status] of [[401, 401], [404, 401], [409, 409]]) {
-    global.fetch = async () => bffError(upstream, upstream === 401 ? 'body.token' : undefined);
+    global.fetch = async () => apiError(upstream, upstream === 401 ? 'Invalid or expired enrolment token.' : undefined);
     const result = await setup(setupRequest({ label: 'a', credential: CREDENTIAL }));
     assert.deepEqual([result.status, (await result.json()).restartLogin, result.cookies.get('twoFactorSetupToken').maxAge], [status, true, 0], String(upstream));
   }
 });
 
 test('MAIR-809 passkey setup: a refused browser answer keeps the token usable; 403, 429 and 5xx map to French messages', async () => {
-  global.fetch = async () => bffError(400);
+  global.fetch = async () => apiError(400);
   const refused = await setup(setupRequest({ label: 'a', credential: CREDENTIAL }));
   const refusedBody = await refused.json();
   assert.deepEqual([refused.status, refusedBody.reason, refusedBody.restartLogin, refused.cookies.get('twoFactorSetupToken')], [400, 'refused', undefined, undefined]);
-  global.fetch = async () => bffError(401);
+  global.fetch = async () => apiError(401);
   const other = await setup(setupRequest({ label: 'a', credential: CREDENTIAL }));
   assert.deepEqual([other.status, (await other.json()).restartLogin], [401, undefined]);
-  global.fetch = async () => bffError(403);
+  global.fetch = async () => apiError(403);
   assert.equal((await (await setup(setupRequest({ label: 'a', credential: CREDENTIAL }))).json()).reason, 'not-accepted');
-  global.fetch = async () => bffError(429, undefined, { headers: { 'Retry-After': '9' } });
+  global.fetch = async () => apiError(429, undefined, { headers: { 'Retry-After': '9' } });
   const limited = await setup(setupRequest({ label: 'a', credential: CREDENTIAL }));
   assert.deepEqual([limited.status, (await limited.json()).retryAfter], [429, 9]);
-  global.fetch = async () => bffError(500);
+  global.fetch = async () => apiError(500);
   const down = await setup(setupRequest({ label: 'a', credential: CREDENTIAL }));
   assert.equal(down.status, 500);
   assert.doesNotMatch((await down.json()).message, /Upstream|error/i);
@@ -130,7 +131,7 @@ test('MAIR-809 passkey setup: an answer with no session cookies is a 502 and ope
   assert.equal(result.cookies.get('accessToken'), undefined);
 });
 
-test('MAIR-809 passkey setup: an unreachable BFF is a 502, a timeout a 504', async () => {
+test('MAIR-809 passkey setup: an unreachable API is a 502, a timeout a 504', async () => {
   global.fetch = async () => { throw new TypeError('fetch failed'); };
   assert.equal((await setup(setupRequest({ label: 'a', credential: CREDENTIAL }))).status, 502);
   global.fetch = async () => { const e = new Error('t'); e.name = 'TimeoutError'; throw e; };

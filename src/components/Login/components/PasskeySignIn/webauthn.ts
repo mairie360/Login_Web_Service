@@ -1,4 +1,4 @@
-/** Browser side of the WebAuthn ceremony: BFF User speaks JSON (base64url binaries), `navigator.credentials` speaks buffers. */
+/** Browser side of the WebAuthn ceremony: the authentication API speaks JSON (base64url binaries), `navigator.credentials` speaks buffers. */
 
 export function isWebAuthnSupported(): boolean {
   return typeof window !== "undefined" && typeof window.PublicKeyCredential === "function" && !!navigator.credentials;
@@ -29,7 +29,7 @@ export function bufferToBase64Url(buffer: ArrayBuffer): string {
 type JsonObject = Record<string, unknown>;
 type CredentialDescriptorJson = JsonObject & { id?: unknown };
 
-/** The `options` of BFF User are either the whole `CredentialRequestOptions` (`{ publicKey }`) or the bare `publicKey`. */
+/** The `options` of the authentication API are either the whole `CredentialRequestOptions` (`{ publicKey }`) or the bare `publicKey`. */
 export function requestOptionsFromJson(options: JsonObject): PublicKeyCredentialRequestOptions {
   const source = (typeof options.publicKey === "object" && options.publicKey !== null ? options.publicKey : options) as JsonObject;
   const allowCredentials = Array.isArray(source.allowCredentials)
@@ -45,7 +45,7 @@ export function requestOptionsFromJson(options: JsonObject): PublicKeyCredential
   } as PublicKeyCredentialRequestOptions;
 }
 
-/** The `PublicKeyCredential` as its WebAuthn JSON form, which BFF User forwards to Core as is. */
+/** The `PublicKeyCredential` as its WebAuthn JSON form, which the authentication API verifies as is. */
 export function credentialToJson(credential: PublicKeyCredential): JsonObject {
   const response = credential.response as AuthenticatorAssertionResponse;
   return {
@@ -68,7 +68,7 @@ export function isCancellation(error: unknown): boolean {
   return error instanceof DOMException && (error.name === "NotAllowedError" || error.name === "AbortError");
 }
 
-/** The `options` of BFF User for a creation are either the whole `CredentialCreationOptions` or the bare `publicKey`. */
+/** The `options` of the authentication API for a creation are either the whole `CredentialCreationOptions` or the bare `publicKey`. */
 export function creationOptionsFromJson(options: JsonObject): PublicKeyCredentialCreationOptions {
   const source = (typeof options.publicKey === "object" && options.publicKey !== null ? options.publicKey : options) as JsonObject;
   const user = source.user as JsonObject;
@@ -83,7 +83,7 @@ export function creationOptionsFromJson(options: JsonObject): PublicKeyCredentia
   } as PublicKeyCredentialCreationOptions;
 }
 
-/** The new `PublicKeyCredential` as its WebAuthn JSON form, which BFF User forwards to Core as is. */
+/** The new `PublicKeyCredential` as its WebAuthn JSON form, which the authentication API verifies as is. */
 export function attestationToJson(credential: PublicKeyCredential): JsonObject {
   const response = credential.response as AuthenticatorAttestationResponse;
   return {

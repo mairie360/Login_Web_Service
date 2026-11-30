@@ -121,7 +121,7 @@ describe('TwoFactorStep (F6)', () => {
 });
 
 describe('TwoFactorStep failures (MAIR-806)', () => {
-  it('shows the French message of a BFF failure and keeps the field usable', async () => {
+  it('shows the French message of an API failure and keeps the field usable', async () => {
     setup(vi.fn(() => reply(503, { message: 'Le service de connexion est indisponible. Veuillez réessayer.' })));
     type('Code de vérification', '123456');
     submit();

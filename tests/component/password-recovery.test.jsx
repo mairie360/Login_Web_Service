@@ -203,6 +203,25 @@ it('MAIR-888 F4: an invalid link offers a new link as the main action and a way 
   expect(screen.getByRole('link', { name: 'Retour à la connexion' }).getAttribute('href')).toBe('/?redirect=https%3A%2F%2Fdashboard.example.test%2F');
 });
 
+for (const [name, redirectUrl, signIn] of [
+  ['without a destination', undefined, '/'],
+  ['with a destination', 'https://dashboard.example.test/', '/?redirect=https%3A%2F%2Fdashboard.example.test%2F'],
+]) {
+  it(`MAIR-1238 a reset that opens no session (second factor) sends the agent to the sign-in ${name}`, async () => {
+    fetchMock.mockResolvedValueOnce(reply({ success: true, signInRequired: true }));
+    const navigate = vi.fn();
+    render(<ResetPassword token={token} redirectUrl={redirectUrl} navigate={navigate} />);
+    fireEvent.change(screen.getByLabelText('Nouveau mot de passe'), { target: { value: 'updated-password-1' } });
+    fireEvent.change(screen.getByLabelText('Confirmer le mot de passe'), { target: { value: 'updated-password-1' } });
+    fireEvent.submit(document.querySelector('form'));
+    // Never the module itself: no session is open yet, the sign-in page runs the second step.
+    await waitFor(() => expect(navigate).toHaveBeenCalledExactlyOnceWith(signIn));
+    expect((await screen.findByRole('status')).textContent).toBe('Mot de passe modifié.Vous pouvez vous connecter.');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByLabelText('Nouveau mot de passe').value).toBe('');
+  });
+}
+
 it('recovers from reset throttling and confirms an accepted reset without a destination', async () => {
   fetchMock.mockResolvedValueOnce(reply({ message: 'sensitive upstream detail' }, 429)).mockResolvedValueOnce(reply({ success: true }));
   const navigate = vi.fn();

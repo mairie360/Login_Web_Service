@@ -1,6 +1,6 @@
-import type { ForceChangePasswordView } from '@mairie360/bff-user-openapi/model';
+import type { ForceChangePasswordView } from '@mairie360/auth-api-openapi/model';
 import { NextRequest, NextResponse } from "next/server";
-import { bffUserOperations, bffUserUrl, configuredBffUrl } from "../../../../lib/bff-user";
+import { authApiOperations, authApiUrl, configuredAuthApiUrl } from "../../../../lib/auth-api";
 import { trustedClientIpHeaders } from "../../../../lib/trusted-client-ip";
 import { rejectUnsafeAuthRequest } from "../../../../lib/auth-request";
 import { PASSWORD_POLICY_MESSAGE } from "../../../../lib/password-recovery-validation";
@@ -19,8 +19,8 @@ function clearPasswordChangeToken(response: NextResponse) {
   });
 }
 
-// BFF User messages are technical and in English: the interface shows its own message per status. A 400 is a password
-// Core API's policy refused (MAIR-757), without saying which rule, so the whole policy is shown.
+// The messages of the API are technical English: the interface shows its own message per status. A 400 is a password
+// the policy refused; the screen shows the whole policy rather than the rule the API names.
 function getErrorMessage(status: number) {
   if (status === 400) {
     return PASSWORD_POLICY_MESSAGE;
@@ -66,7 +66,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  if (!configuredBffUrl()) {
+  if (!configuredAuthApiUrl()) {
     return NextResponse.json(
       { message: "Le service de changement de mot de passe n’est pas configuré." },
       { status: 503, headers: { "Cache-Control": "no-store" } },
@@ -75,7 +75,7 @@ export async function POST(request: NextRequest) {
 
   try {
     const upstreamResponse = await fetch(
-      bffUserUrl(bffUserOperations.getPostAuthForceChangePasswordUrl()),
+      authApiUrl(authApiOperations.getForceChangePasswordUrl()),
       {
         method: "POST",
         headers: {
@@ -92,7 +92,7 @@ export async function POST(request: NextRequest) {
       },
     );
     if (!upstreamResponse.ok) {
-      // 401 : jeton refusé par Core API ; 403 : jeton de première connexion inconnu ou expiré côté BFF.
+      // 401: first-connection token unknown, expired or already used; 403: the account is past its first connection.
       const shouldRestartLogin =
         upstreamResponse.status === 401 || upstreamResponse.status === 403;
       const response = NextResponse.json(

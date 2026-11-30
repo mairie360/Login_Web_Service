@@ -2,7 +2,7 @@
 
 [Technical documentation](technical.md) · [Français](../fr/module.md) · [README](../../README.md)
 
-Provide the Mairie360 sign-in entry point and mandatory first-sign-in password change. The service turns BFF User responses into session cookies usable by the other interfaces.
+Provide the Mairie360 sign-in entry point and mandatory first-sign-in password change. The service calls the authentication API directly, without a BFF, and turns its responses into session cookies usable by the other interfaces.
 
 ## Audience and value
 
@@ -34,19 +34,19 @@ Business domain: Identity and administration.
 
 ## Role within Mairie360
 
-Associated repositories: [BFF_user](https://github.com/mairie360/BFF_user).
+Associated repositories: [Auth_API](https://github.com/mairie360/Auth_API).
 
-This repository contains the browser interface and its Next.js adapters. The associated BFF supplies business data and coordinates its sources.
+This repository contains the browser interface and its Next.js adapters. The authentication API signs the agents in and signs the session tokens; the business data of the other modules is served by their own BFF and API.
 
 ## Data and current state
 
-Core supplies identity and session operations. The BFF SQL repositories also read users and roles and perform some password and group mutations. The first-sign-in flow uses PostgreSQL and Redis. Data access is therefore a mixture of HTTP and direct database operations.
+The authentication API owns the sign-in state (passwords, second factors, passkeys, sessions, one-time tokens) in PostgreSQL and Redis. This front stores nothing but cookies.
 
 ## Scope and limitations
 
 Monitoring, backups, application logs and system policy described in administration requirements are not guaranteed by this contract. SQL access requires a compatible schema, including `group_members`; this name differs from `group_users` used in other contracts.
 
-The portal does not manage users or permissions. The proxy relays only the sign-in routes, the current user, the passkey creation and the probes (MAIR-700): the BFF User administration routes are not reachable through this portal, only through the administration console.
+The portal does not manage users or permissions. Its proxy relays only the probes of the authentication API: the sign-in routes go through dedicated handlers that keep the tokens in HttpOnly cookies, and neither the current user nor any administration route is reachable through this portal.
 
 ## Developing or operating this module
 

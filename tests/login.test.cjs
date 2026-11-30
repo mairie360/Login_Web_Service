@@ -4,14 +4,14 @@ const { NextRequest } = require('next/server');
 const { requireTs } = require('./support/load-ts.cjs');
 const { POST } = requireTs('src/app/api/auth/login/route.ts');
 const originalFetch = global.fetch;
-const originalBffUrl = process.env.BFF_USER_API_URL;
+const originalApiUrl = process.env.AUTH_API_URL;
 const originalCookieDomain = process.env.COOKIE_DOMAIN;
 const originalNodeEnv = process.env.NODE_ENV;
-beforeEach(() => { process.env.BFF_USER_API_URL = 'http://bff.example'; });
+beforeEach(() => { process.env.AUTH_API_URL = 'http://auth.example'; });
 afterEach(() => {
   global.fetch = originalFetch;
-  if (originalBffUrl === undefined) delete process.env.BFF_USER_API_URL;
-  else process.env.BFF_USER_API_URL = originalBffUrl;
+  if (originalApiUrl === undefined) delete process.env.AUTH_API_URL;
+  else process.env.AUTH_API_URL = originalApiUrl;
   if (originalCookieDomain === undefined) delete process.env.COOKIE_DOMAIN;
   else process.env.COOKIE_DOMAIN = originalCookieDomain;
   if (originalNodeEnv === undefined) delete process.env.NODE_ENV;
@@ -19,7 +19,7 @@ afterEach(() => {
 });
 const loginRequest = () => new NextRequest('http://localhost/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Sec-Fetch-Site': 'same-origin' }, body: JSON.stringify({ email: 'alice@example.test', password: 'fixture-password' }) });
 
-test('the access cookie uses the Authorization token returned by the BFF', async () => {
+test('the access cookie uses the Authorization token returned by the API', async () => {
   global.fetch = async () => Response.json({ refresh_token: 'refresh-fixture' }, { headers: { Authorization: 'Bearer access-fixture' } });
   const result = await POST(loginRequest());
   assert.equal(result.status, 200);
@@ -49,11 +49,11 @@ test('production scopes both cookies to the configured domain and keeps the refr
   assert.ok(refreshCookie.expires.valueOf() > Date.now() + 2591940 * 1000);
   assert.deepEqual(await result.json(), { success: true });
 });
-test('production rejects a missing shared cookie domain before contacting the BFF', async () => {
+test('production rejects a missing shared cookie domain before contacting the API', async () => {
   process.env.NODE_ENV = 'production';
   delete process.env.COOKIE_DOMAIN;
   let called = false;
-  global.fetch = async () => { called = true; throw new Error('unexpected BFF call'); };
+  global.fetch = async () => { called = true; throw new Error('unexpected API call'); };
   const result = await POST(loginRequest());
   assert.equal(result.status, 503);
   assert.equal(called, false);

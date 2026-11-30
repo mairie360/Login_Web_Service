@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { bffUserOperations, bffUserUrl, configuredBffUrl } from "../../../../../lib/bff-user";
+import { authApiOperations, authApiUrl, configuredAuthApiUrl } from "../../../../../lib/auth-api";
 import { trustedClientIpHeaders } from "../../../../../lib/trusted-client-ip";
 import { rejectUnsafeAuthRequest } from "../../../../../lib/auth-request";
-import { bffFailure, bffUnreachable, NO_STORE, tooManyAttempts } from "../../../../../lib/bff-refusal";
+import { upstreamFailure, upstreamUnreachable, NO_STORE, tooManyAttempts } from "../../../../../lib/auth-refusal";
 
 const UNAVAILABLE = "Connexion par passkey indisponible pour le moment. Utilisez votre mot de passe.";
 
@@ -13,16 +13,16 @@ function unavailable() {
 /**
  * Starts a discoverable passkey sign-in: the browser offers the passkeys it holds for the site, nobody types an
  * e-mail. Answers `{ id, options }`; the `id` (single use, two minutes) goes back with the browser answer to
- * `POST /api/auth/passkey`. The BFF messages are technical English: the interface only reads the status and `reason`.
+ * `POST /api/auth/passkey`. The messages of the API are technical English: the interface only reads the status and `reason`.
  */
 export async function POST(request: NextRequest) {
   const rejected = rejectUnsafeAuthRequest(request);
   if (rejected) return rejected;
 
-  if (!configuredBffUrl()) return unavailable();
+  if (!configuredAuthApiUrl()) return unavailable();
 
   try {
-    const upstreamResponse = await fetch(bffUserUrl(bffUserOperations.getPostAuthPasskeyOptionsUrl()), {
+    const upstreamResponse = await fetch(authApiUrl(authApiOperations.getPasskeyLoginOptionsUrl()), {
       method: "POST",
       headers: { Accept: "application/json", ...trustedClientIpHeaders(request) },
       cache: "no-store",
@@ -36,7 +36,7 @@ export async function POST(request: NextRequest) {
     if (upstreamResponse.status === 429) return tooManyAttempts(upstreamResponse);
     // No WebAuthn relying party on this instance: the sign-in falls back to the password.
     if (upstreamResponse.status === 503) return unavailable();
-    if (!upstreamResponse.ok) return bffFailure(upstreamResponse.status, "La connexion par passkey a échoué. Veuillez réessayer.");
+    if (!upstreamResponse.ok) return upstreamFailure(upstreamResponse.status, "La connexion par passkey a échoué. Veuillez réessayer.");
 
     const body = (await upstreamResponse.json().catch(() => undefined)) as { id?: unknown; options?: unknown } | undefined;
     if (typeof body?.id !== "string" || !body.id || typeof body.options !== "object" || body.options === null) {
@@ -44,6 +44,6 @@ export async function POST(request: NextRequest) {
     }
     return NextResponse.json({ id: body.id, options: body.options }, { headers: NO_STORE });
   } catch (error) {
-    return bffUnreachable(error);
+    return upstreamUnreachable(error);
   }
 }

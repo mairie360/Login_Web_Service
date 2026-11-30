@@ -1,10 +1,10 @@
-import type { TwoFactorSetupTokenView } from '@mairie360/bff-user-openapi/model';
+import type { SetupTokenView } from '@mairie360/auth-api-openapi/model';
 import { NextRequest, NextResponse } from "next/server";
-import { bffUserOperations, bffUserUrl, configuredBffUrl } from "../../../../../lib/bff-user";
+import { authApiOperations, authApiUrl, configuredAuthApiUrl } from "../../../../../lib/auth-api";
 import { trustedClientIpHeaders } from "../../../../../lib/trusted-client-ip";
 import { rejectUnsafeAuthRequest } from "../../../../../lib/auth-request";
 import { clearTwoFactorSetupToken, TWO_FACTOR_SETUP_TOKEN_COOKIE } from "../../../../../lib/two-factor-token";
-import { bffFailure, bffUnreachable, NO_STORE, refusalPath, tooManyAttempts } from "../../../../../lib/bff-refusal";
+import { upstreamFailure, upstreamUnreachable, NO_STORE, refusalReason, tooManyAttempts } from "../../../../../lib/auth-refusal";
 
 type EnrolmentStart = { secret?: unknown; otpauth_uri?: unknown };
 
@@ -24,28 +24,28 @@ export async function POST(request: NextRequest) {
   const token = request.cookies.get(TWO_FACTOR_SETUP_TOKEN_COOKIE)?.value ?? "";
   if (!token) return enrolmentOver();
 
-  if (!configuredBffUrl()) {
+  if (!configuredAuthApiUrl()) {
     return NextResponse.json({ message: "Le service de connexion n’est pas configuré." }, { status: 503, headers: NO_STORE });
   }
 
   try {
-    const upstreamResponse = await fetch(bffUserUrl(bffUserOperations.getPostAuth2faSetupUrl()), {
+    const upstreamResponse = await fetch(authApiUrl(authApiOperations.getSetupLoginTwoFactorUrl()), {
       method: "POST",
       headers: { Accept: "application/json", "Content-Type": "application/json", ...trustedClientIpHeaders(request) },
-      body: JSON.stringify({ token } satisfies TwoFactorSetupTokenView),
+      body: JSON.stringify({ token } satisfies SetupTokenView),
       cache: "no-store",
       signal: AbortSignal.timeout(10_000),
     });
 
     if (upstreamResponse.status === 401) {
-      return (await refusalPath(upstreamResponse)) === "body.token"
+      return (await refusalReason(upstreamResponse)) === "token"
         ? enrolmentOver()
-        : bffFailure(401, "La connexion a échoué. Veuillez réessayer.");
+        : upstreamFailure(401, "La connexion a échoué. Veuillez réessayer.");
     }
     // The account got a second factor meanwhile: the password is enough to sign in normally.
     if (upstreamResponse.status === 409) return enrolmentOver("Votre compte est déjà sécurisé.", 409);
     if (upstreamResponse.status === 429) return tooManyAttempts(upstreamResponse);
-    if (!upstreamResponse.ok) return bffFailure(upstreamResponse.status, "La connexion a échoué. Veuillez réessayer.");
+    if (!upstreamResponse.ok) return upstreamFailure(upstreamResponse.status, "La connexion a échoué. Veuillez réessayer.");
 
     const { secret, otpauth_uri: otpauthUri } = ((await upstreamResponse.json().catch(() => ({}))) ?? {}) as EnrolmentStart;
     if (typeof secret !== "string" || !secret || typeof otpauthUri !== "string" || !otpauthUri) {
@@ -53,6 +53,6 @@ export async function POST(request: NextRequest) {
     }
     return NextResponse.json({ secret, otpauthUri }, { headers: NO_STORE });
   } catch (error) {
-    return bffUnreachable(error);
+    return upstreamUnreachable(error);
   }
 }

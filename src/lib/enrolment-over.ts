@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { NO_STORE } from "./bff-refusal";
+import { NO_STORE } from "./auth-refusal";
 import { clearTwoFactorSetupToken } from "./two-factor-token";
 
 /** The enrolment session is over (token expired or burnt, or the account got a factor meanwhile): back to the password. */

@@ -1,20 +1,20 @@
-import type { PasskeyLoginView } from "@mairie360/bff-user-openapi/model";
+import type { PasskeyLoginView } from "@mairie360/auth-api-openapi/model";
 import { NextRequest, NextResponse } from "next/server";
-import { bffUserOperations, bffUserUrl, configuredBffUrl } from "../../../../lib/bff-user";
+import { authApiOperations, authApiUrl, configuredAuthApiUrl } from "../../../../lib/auth-api";
 import { trustedClientIpHeaders } from "../../../../lib/trusted-client-ip";
 import { rejectUnsafeAuthRequest } from "../../../../lib/auth-request";
 import { createAuthSessionResponse } from "../../../../lib/auth-session";
-import { readBffCookieSession } from "../../../../lib/bff-session-cookies";
-import { bffFailure, bffUnreachable, NO_STORE, tooManyAttempts } from "../../../../lib/bff-refusal";
+import { readAuthApiSession } from "../../../../lib/auth-api-session";
+import { upstreamFailure, upstreamUnreachable, NO_STORE, tooManyAttempts } from "../../../../lib/auth-refusal";
 
 type PasskeyBody = { id?: unknown; credential?: unknown };
 
-// PasskeyLoginView (bff-user-openapi): the ceremony id is 1 to 512 characters.
+// PasskeyLoginView (auth-api-openapi): the ceremony id is 1 to 512 characters.
 const CEREMONY_ID_MAX_LENGTH = 512;
 
 /**
- * Sends the signed WebAuthn answer to BFF User and opens the session like the password login. A passkey is a complete
- * sign-in: no second factor is asked afterwards. Every BFF refusal of the passkey is the same 401.
+ * Sends the signed WebAuthn answer to the authentication API and opens the session like the password login. A passkey
+ * is a complete sign-in: no second factor is asked afterwards. Every refusal of the passkey is the same 401.
  */
 export async function POST(request: NextRequest) {
   const rejected = rejectUnsafeAuthRequest(request, true);
@@ -37,7 +37,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ message: "La requête est invalide." }, { status: 400, headers: NO_STORE });
   }
 
-  if (!configuredBffUrl()) {
+  if (!configuredAuthApiUrl()) {
     return NextResponse.json({ message: "Le service de connexion n’est pas configuré." }, { status: 503, headers: NO_STORE });
   }
 
@@ -47,7 +47,7 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const upstreamResponse = await fetch(bffUserUrl(bffUserOperations.getPostAuthPasskeyUrl()), {
+    const upstreamResponse = await fetch(authApiUrl(authApiOperations.getPasskeyLoginUrl()), {
       method: "POST",
       headers: { Accept: "application/json", "Content-Type": "application/json", ...trustedClientIpHeaders(request) },
       body: JSON.stringify({
@@ -72,14 +72,14 @@ export async function POST(request: NextRequest) {
         { status: 503, headers: NO_STORE },
       );
     }
-    if (!upstreamResponse.ok) return bffFailure(upstreamResponse.status, "La connexion par passkey a échoué. Veuillez réessayer.");
+    if (!upstreamResponse.ok) return upstreamFailure(upstreamResponse.status, "La connexion par passkey a échoué. Veuillez réessayer.");
 
-    const cookieSession = readBffCookieSession(upstreamResponse);
-    if (!cookieSession?.accessToken || !cookieSession.refreshToken) {
+    const session = readAuthApiSession(upstreamResponse, await upstreamResponse.json().catch(() => null));
+    if (!session) {
       return NextResponse.json({ message: "Le service de connexion a renvoyé une réponse invalide." }, { status: 502, headers: NO_STORE });
     }
-    return createAuthSessionResponse(cookieSession.accessToken, cookieSession.refreshToken, cookieSession.maxAge);
+    return createAuthSessionResponse(session.accessToken, session.refreshToken);
   } catch (error) {
-    return bffUnreachable(error);
+    return upstreamUnreachable(error);
   }
 }

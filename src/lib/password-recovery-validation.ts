@@ -1,4 +1,4 @@
-// Constraints of ForgotPasswordView and ResetPasswordView in the published BFF User package.
+// Constraints of ForgotPasswordView and ResetPasswordView in the published authentication API package.
 export const RESET_TOKEN_PATTERN = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
 export const RECOVERY_EMAIL_PATTERN = /^(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$/;
 // MAIR-1261: the texts of the mock-up (F3 Cas 2, F4 Cas 1 and Cas 7), title then description of the lib alert.
@@ -29,7 +29,7 @@ export function confirmationFieldError(password: string, confirmation: string): 
   if (!confirmation) return CONFIRMATION_REQUIRED_MESSAGE;
   return password === confirmation ? "" : CONFIRMATION_MISMATCH_MESSAGE;
 }
-// MAIR-757: Core API's password policy (CNIL 2022). The BFF does not relay which rule Core refused, so a 400 shows all of them.
+// The password policy of the authentication API (CNIL 2022). The screen does not parse which rule was refused, so a 400 shows all of them.
 export const PASSWORD_MIN_LENGTH = 12;
 export const PASSWORD_MAX_LENGTH = 255;
 export const PASSWORD_POLICY_MESSAGE = "Ce mot de passe n’est pas accepté : utilisez au moins 12 caractères, évitez les mots de passe courants et n’y mettez ni votre adresse e-mail, ni votre prénom, ni votre nom.";

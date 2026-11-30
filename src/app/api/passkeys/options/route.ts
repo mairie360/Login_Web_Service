@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { bffUserOperations, bffUserUrl } from "../../../../lib/bff-user";
+import { authApiOperations, authApiUrl } from "../../../../lib/auth-api";
 import { rejectUnsafeAuthRequest } from "../../../../lib/auth-request";
-import { bffUnreachable, NO_STORE, tooManyAttempts } from "../../../../lib/bff-refusal";
+import { upstreamUnreachable, NO_STORE, tooManyAttempts } from "../../../../lib/auth-refusal";
 import { passkeyRefusal, signedInHeaders } from "../../../../lib/passkey-registration";
 
-/** MAIR-811 F8, step 1: the creation challenge of a passkey for the agent who just signed in with a password. */
+/** F8, step 1: the creation challenge of a passkey for the agent who just signed in with a password. */
 export async function POST(request: NextRequest) {
   const rejected = rejectUnsafeAuthRequest(request);
   if (rejected) return rejected;
@@ -12,10 +12,9 @@ export async function POST(request: NextRequest) {
   if ("refused" in session) return session.refused;
 
   try {
-    const upstreamResponse = await fetch(bffUserUrl(bffUserOperations.getPostUserMePasskeysOptionsUrl()), {
+    const upstreamResponse = await fetch(authApiUrl(authApiOperations.getPasskeyRegisterOptionsUrl()), {
       method: "POST",
       headers: session.headers,
-      body: "{}",
       cache: "no-store",
       signal: AbortSignal.timeout(10_000),
     });
@@ -28,6 +27,6 @@ export async function POST(request: NextRequest) {
     }
     return NextResponse.json({ options: body.options }, { headers: NO_STORE });
   } catch (error) {
-    return bffUnreachable(error);
+    return upstreamUnreachable(error);
   }
 }

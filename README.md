@@ -35,9 +35,9 @@ l’UI sont conservés. L’audit bloquant reste requis ; braces demeure un
 blocage indépendant. Les vérifications du candidat et son intégration
 protégée sur main restent nécessaires avant de déclarer la livraison.
 
-Provide the Mairie360 sign-in entry point and mandatory first-sign-in password change. The service turns BFF User responses into session cookies usable by the other interfaces.
+Provide the Mairie360 sign-in entry point and mandatory first-sign-in password change. The service calls the authentication API (`Auth_API`) directly, without a BFF, and turns its responses into session cookies usable by the other interfaces.
 
-Fournir le point d’entrée de connexion de Mairie360 et le parcours de changement de mot de passe obligatoire à la première connexion. Le service transforme les réponses de BFF User en cookies de session utilisables par les autres interfaces.
+Fournir le point d’entrée de connexion de Mairie360 et le parcours de changement de mot de passe obligatoire à la première connexion. Le service appelle directement l’API d’authentification (`Auth_API`), sans BFF, et transforme ses réponses en cookies de session utilisables par les autres interfaces.
 
 Authentication POST requests require `Sec-Fetch-Site: same-origin`; an Origin header must match the public `LOGIN_FRONT_URL` (or the request origin when unset). Login and first-password-change routes also require `application/json`. The same checks protect the matching published BFF proxy operations. Refused requests return uncached403/415 before any BFF call or cookie change.
 

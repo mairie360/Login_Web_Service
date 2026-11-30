@@ -4,7 +4,7 @@ import { Button, ErrorAlert, PageTitle, SuccessAlert, TextField } from "@mairie3
 import type { FormEvent } from "react";
 
 export type PasskeySavedProps = {
-  /** The passkey manager Core recognised, `null` when unknown. */
+  /** The passkey manager the API recognised, `null` when unknown. */
   provider: string | null;
   name: string;
   onNameChange: (value: string) => void;

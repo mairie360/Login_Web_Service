@@ -21,7 +21,7 @@ const nextConfig: NextConfig = {
   output: 'standalone',
   poweredByHeader: false,
   // The published OpenAPI package ships TypeScript sources: Next must compile them.
-  transpilePackages: ['@mairie360/bff-user-openapi'],
+  transpilePackages: ['@mairie360/auth-api-openapi'],
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

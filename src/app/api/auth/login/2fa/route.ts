@@ -1,17 +1,17 @@
-import type { LoginTwoFactorView } from '@mairie360/bff-user-openapi/model';
+import type { LoginTwoFactorView } from '@mairie360/auth-api-openapi/model';
 import { NextRequest, NextResponse } from "next/server";
-import { bffUserOperations, bffUserUrl, configuredBffUrl } from "../../../../../lib/bff-user";
+import { authApiOperations, authApiUrl, configuredAuthApiUrl } from "../../../../../lib/auth-api";
 import { trustedClientIpHeaders } from "../../../../../lib/trusted-client-ip";
 import { rejectUnsafeAuthRequest } from "../../../../../lib/auth-request";
 import { createAuthSessionResponse } from "../../../../../lib/auth-session";
 import { readPasskeyOffer } from "../../../../../lib/passkey-offer";
-import { readBffCookieSession } from "../../../../../lib/bff-session-cookies";
+import { readAuthApiSession } from "../../../../../lib/auth-api-session";
 import { clearTwoFactorToken, TWO_FACTOR_TOKEN_COOKIE } from "../../../../../lib/two-factor-token";
-import { bffFailure, bffUnreachable, NO_STORE, refusalPath, tooManyAttempts } from "../../../../../lib/bff-refusal";
+import { upstreamFailure, upstreamUnreachable, NO_STORE, refusalReason, tooManyAttempts } from "../../../../../lib/auth-refusal";
 
 type SecondStepBody = { code?: unknown };
 
-// LoginTwoFactorView (bff-user-openapi) : le code fait 1 à 32 caractères.
+// LoginTwoFactorView (auth-api-openapi): the code is 1 to 32 characters.
 const CODE_MAX_LENGTH = 32;
 
 function sessionOver() {
@@ -23,7 +23,7 @@ function sessionOver() {
   return response;
 }
 
-// Les messages du BFF sont techniques et en anglais : l'interface affiche ses propres messages selon le cas.
+// The messages of the API are technical English: the interface shows its own, chosen by case.
 export async function POST(request: NextRequest) {
   const rejected = rejectUnsafeAuthRequest(request, true);
   if (rejected) return rejected;
@@ -43,7 +43,7 @@ export async function POST(request: NextRequest) {
   const token = request.cookies.get(TWO_FACTOR_TOKEN_COOKIE)?.value ?? "";
   if (!token) return sessionOver();
 
-  if (!configuredBffUrl()) {
+  if (!configuredAuthApiUrl()) {
     return NextResponse.json({ message: "Le service de connexion n’est pas configuré." }, { status: 503, headers: NO_STORE });
   }
 
@@ -53,7 +53,7 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const upstreamResponse = await fetch(bffUserUrl(bffUserOperations.getPostAuthLogin2faUrl()), {
+    const upstreamResponse = await fetch(authApiUrl(authApiOperations.getLoginTwoFactorUrl()), {
       method: "POST",
       headers: { Accept: "application/json", "Content-Type": "application/json", ...trustedClientIpHeaders(request) },
       body: JSON.stringify({ token, code } satisfies LoginTwoFactorView),
@@ -62,27 +62,27 @@ export async function POST(request: NextRequest) {
     });
 
     if (upstreamResponse.status === 401) {
-      const path = await refusalPath(upstreamResponse);
-      if (path === "body.token") return sessionOver();
+      const reason = await refusalReason(upstreamResponse);
+      if (reason === "token") return sessionOver();
       return NextResponse.json(
-        path === "body.code" ? { message: "Ce code de secours a déjà été utilisé.", reason: "spent-backup-code" } : { message: "Code incorrect.", reason: "wrong-code" },
+        reason === "spent-backup-code" ? { message: "Ce code de secours a déjà été utilisé.", reason: "spent-backup-code" } : { message: "Code incorrect.", reason: "wrong-code" },
         { status: 401, headers: NO_STORE },
       );
     }
 
     if (upstreamResponse.status === 429) return tooManyAttempts(upstreamResponse);
 
-    if (!upstreamResponse.ok) return bffFailure(upstreamResponse.status, "La connexion a échoué. Veuillez réessayer.");
+    if (!upstreamResponse.ok) return upstreamFailure(upstreamResponse.status, "La connexion a échoué. Veuillez réessayer.");
 
-    const cookieSession = readBffCookieSession(upstreamResponse);
-    if (!cookieSession?.accessToken || !cookieSession.refreshToken) {
+    const upstreamBody: unknown = await upstreamResponse.json().catch(() => null);
+    const session = readAuthApiSession(upstreamResponse, upstreamBody);
+    if (!session) {
       return NextResponse.json({ message: "Le service de connexion a renvoyé une réponse invalide." }, { status: 502, headers: NO_STORE });
     }
-    const upstreamBody: unknown = await upstreamResponse.json().catch(() => null);
-    const response = createAuthSessionResponse(cookieSession.accessToken, cookieSession.refreshToken, cookieSession.maxAge, readPasskeyOffer(upstreamBody));
+    const response = createAuthSessionResponse(session.accessToken, session.refreshToken, undefined, readPasskeyOffer(upstreamBody));
     clearTwoFactorToken(response);
     return response;
   } catch (error) {
-    return bffUnreachable(error);
+    return upstreamUnreachable(error);
   }
 }

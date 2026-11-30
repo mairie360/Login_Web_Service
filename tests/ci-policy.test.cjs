@@ -55,13 +55,16 @@ test('the legacy required security name runs real immutable blocking scanners', 
   assert.equal([...job.matchAll(/fail_on_findings: "true"/g)].length, 2);
 });
 
-test('npm resolution keeps the seven-day window except for the internal UI package', () => {
+test('npm resolution keeps the seven-day window except for the internal packages', () => {
   const config = read('.npmrc');
   assert.match(config, /^min-release-age\s*=\s*7\s*$/m);
   const exclusions = [...config.matchAll(/^\s*min-release-age-exclude(\[\])?\s*=\s*(.+?)\s*$/gm)];
   assert.deepEqual(exclusions.map(([, list, name]) => [list, name]), [
     ['[]', '@mairie360/lib-components'],
+    ['[]', '@mairie360/auth-api-openapi'],
   ]);
+  // Only packages of the organisation, each named: no wildcard, no third-party exception.
+  assert.ok(exclusions.every(([, , name]) => /^@mairie360\/[a-z0-9-]+$/.test(name)));
   assert.doesNotMatch(config, /^\s*before\b/m);
   assert.match(config, /^@mairie360:registry=https:\/\/npm\.pkg\.github\.com\s*$/m);
 });
