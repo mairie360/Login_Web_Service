@@ -1,1213 +1,15 @@
 {
   "components": {
     "schemas": {
-      "AboutResponseView": {
+      "ConfirmEmailView": {
         "properties": {
-          "email": {
-            "type": "string"
-          },
-          "first_name": {
-            "type": "string"
-          },
-          "last_name": {
-            "type": "string"
-          },
-          "phone": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "status": {
+          "token": {
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
             "type": "string"
           }
         },
         "required": [
-          "email",
-          "first_name",
-          "last_name",
-          "phone",
-          "status"
-        ],
-        "type": "object"
-      },
-      "AdminGroupCreateBody": {
-        "properties": {
-          "color": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/AdministrationGroupColor"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "description": {
-            "maxLength": 2000,
-            "pattern": "^[^<>]*$",
-            "type": "string"
-          },
-          "name": {
-            "maxLength": 64,
-            "minLength": 1,
-            "pattern": "^[^<>]*$",
-            "type": "string"
-          }
-        },
-        "required": [
-          "name",
-          "description"
-        ],
-        "type": "object"
-      },
-      "AdminGroupIdParams": {
-        "properties": {
-          "groupId": {
-            "exclusiveMinimum": 0,
-            "type": "number"
-          }
-        },
-        "required": [
-          "groupId"
-        ],
-        "type": "object"
-      },
-      "AdminGroupPatchBody": {
-        "properties": {
-          "color": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/AdministrationGroupColor"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "description": {
-            "maxLength": 2000,
-            "pattern": "^[^<>]*$",
-            "type": "string"
-          },
-          "name": {
-            "maxLength": 64,
-            "minLength": 1,
-            "pattern": "^[^<>]*$",
-            "type": "string"
-          }
-        },
-        "required": [],
-        "type": "object"
-      },
-      "AdminGroupUserBody": {
-        "properties": {
-          "group_id": {
-            "exclusiveMinimum": 0,
-            "type": "number"
-          },
-          "user_id": {
-            "exclusiveMinimum": 0,
-            "type": "number"
-          }
-        },
-        "required": [
-          "user_id"
-        ],
-        "type": "object"
-      },
-      "AdminGroupUserParams": {
-        "properties": {
-          "groupId": {
-            "exclusiveMinimum": 0,
-            "type": "number"
-          },
-          "userId": {
-            "exclusiveMinimum": 0,
-            "type": "number"
-          }
-        },
-        "required": [
-          "groupId",
-          "userId"
-        ],
-        "type": "object"
-      },
-      "AdminRoleIdParams": {
-        "properties": {
-          "roleId": {
-            "exclusiveMinimum": 0,
-            "type": "number"
-          }
-        },
-        "required": [
-          "roleId"
-        ],
-        "type": "object"
-      },
-      "AdminRolePatchBody": {
-        "properties": {
-          "can_be_deleted": {
-            "type": [
-              "boolean",
-              "null"
-            ]
-          },
-          "description": {
-            "maxLength": 2000,
-            "pattern": "^[^<>]*$",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "modules": {
-            "items": {
-              "$ref": "#/components/schemas/AdministrationRoleModule"
-            },
-            "type": "array"
-          },
-          "name": {
-            "maxLength": 64,
-            "minLength": 1,
-            "pattern": "^[^<>]*$",
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        },
-        "required": [],
-        "type": "object"
-      },
-      "AdminRoleReplaceBody": {
-        "properties": {
-          "can_be_deleted": {
-            "type": [
-              "boolean",
-              "null"
-            ]
-          },
-          "description": {
-            "maxLength": 2000,
-            "pattern": "^[^<>]*$",
-            "type": "string"
-          },
-          "modules": {
-            "items": {
-              "$ref": "#/components/schemas/AdministrationRoleModule"
-            },
-            "type": "array"
-          },
-          "name": {
-            "maxLength": 64,
-            "minLength": 1,
-            "pattern": "^[^<>]*$",
-            "type": "string"
-          }
-        },
-        "required": [
-          "name",
-          "description"
-        ],
-        "type": "object"
-      },
-      "AdminRoleWriteBody": {
-        "properties": {
-          "can_be_deleted": {
-            "type": [
-              "boolean",
-              "null"
-            ]
-          },
-          "description": {
-            "maxLength": 2000,
-            "pattern": "^[^<>]*$",
-            "type": "string"
-          },
-          "modules": {
-            "items": {
-              "$ref": "#/components/schemas/AdministrationRoleModule"
-            },
-            "type": "array"
-          },
-          "name": {
-            "maxLength": 64,
-            "minLength": 1,
-            "pattern": "^[^<>]*$",
-            "type": "string"
-          }
-        },
-        "required": [
-          "name",
-          "description"
-        ],
-        "type": "object"
-      },
-      "AdminServiceIdParams": {
-        "properties": {
-          "serviceId": {
-            "exclusiveMinimum": 0,
-            "type": "number"
-          }
-        },
-        "required": [
-          "serviceId"
-        ],
-        "type": "object"
-      },
-      "AdminServiceRenameBody": {
-        "properties": {
-          "name": {
-            "maxLength": 64,
-            "minLength": 1,
-            "pattern": "^[^<>]*$",
-            "type": "string"
-          }
-        },
-        "required": [
-          "name"
-        ],
-        "type": "object"
-      },
-      "AdminServiceWriteBody": {
-        "properties": {
-          "name": {
-            "maxLength": 64,
-            "minLength": 1,
-            "pattern": "^[^<>]*$",
-            "type": "string"
-          }
-        },
-        "required": [
-          "name"
-        ],
-        "type": "object"
-      },
-      "AdminSessionRevokeBody": {
-        "properties": {
-          "refresh_token": {
-            "maxLength": 512,
-            "minLength": 1,
-            "type": "string"
-          }
-        },
-        "required": [
-          "refresh_token"
-        ],
-        "type": "object"
-      },
-      "AdminUserCreateBody": {
-        "properties": {
-          "email": {
-            "maxLength": 320,
-            "type": "string"
-          },
-          "first_name": {
-            "maxLength": 64,
-            "minLength": 1,
-            "pattern": "^[^<>]*$",
-            "type": "string"
-          },
-          "last_name": {
-            "maxLength": 64,
-            "minLength": 1,
-            "pattern": "^[^<>]*$",
-            "type": "string"
-          },
-          "password": {
-            "maxLength": 255,
-            "minLength": 12,
-            "type": "string"
-          },
-          "phone_country": {
-            "pattern": "^[A-Z]{2}$",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "phone_number": {
-            "maxLength": 32,
-            "pattern": "^(?:\\+?[\\d\\s.()-]+)?$",
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        },
-        "required": [
-          "email",
-          "first_name",
-          "last_name",
-          "password"
-        ],
-        "type": "object"
-      },
-      "AdminUserIdParams": {
-        "properties": {
-          "userId": {
-            "exclusiveMinimum": 0,
-            "type": "number"
-          }
-        },
-        "required": [
-          "userId"
-        ],
-        "type": "object"
-      },
-      "AdminUserListQuery": {
-        "properties": {
-          "account_status": {
-            "$ref": "#/components/schemas/AdminUserListQueryAccountStatus"
-          },
-          "page": {
-            "exclusiveMinimum": 0,
-            "type": "number"
-          },
-          "page_size": {
-            "maximum": 20,
-            "minimum": 1,
-            "type": "number"
-          },
-          "role_id": {
-            "exclusiveMinimum": 0,
-            "type": "number"
-          },
-          "search": {
-            "maxLength": 100,
-            "type": "string"
-          },
-          "sort": {
-            "$ref": "#/components/schemas/AdminUserListQuerySort"
-          }
-        },
-        "required": [],
-        "type": "object"
-      },
-      "AdminUserListQueryAccountStatus": {
-        "enum": [
-          "active",
-          "invited",
-          "inactive",
-          "suspended"
-        ],
-        "type": "string"
-      },
-      "AdminUserListQuerySort": {
-        "enum": [
-          "name",
-          "-name"
-        ],
-        "type": "string"
-      },
-      "AdminUserPasswordResetBody": {
-        "properties": {
-          "new_password": {
-            "maxLength": 255,
-            "minLength": 12,
-            "type": "string"
-          }
-        },
-        "required": [
-          "new_password"
-        ],
-        "type": "object"
-      },
-      "AdminUserPatchBody": {
-        "properties": {
-          "email": {
-            "maxLength": 320,
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "first_name": {
-            "maxLength": 64,
-            "minLength": 1,
-            "pattern": "^[^<>]*$",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "last_name": {
-            "maxLength": 64,
-            "minLength": 1,
-            "pattern": "^[^<>]*$",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "phone_country": {
-            "pattern": "^[A-Z]{2}$",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "phone_number": {
-            "maxLength": 32,
-            "pattern": "^(?:\\+?[\\d\\s.()-]+)?$",
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        },
-        "required": [],
-        "type": "object"
-      },
-      "AdminUserRoleBody": {
-        "properties": {
-          "role_id": {
-            "exclusiveMinimum": 0,
-            "type": "number"
-          },
-          "user_id": {
-            "exclusiveMinimum": 0,
-            "type": "number"
-          }
-        },
-        "required": [
-          "role_id"
-        ],
-        "type": "object"
-      },
-      "AdminUserRoleParams": {
-        "properties": {
-          "roleId": {
-            "exclusiveMinimum": 0,
-            "type": "number"
-          },
-          "userId": {
-            "exclusiveMinimum": 0,
-            "type": "number"
-          }
-        },
-        "required": [
-          "userId",
-          "roleId"
-        ],
-        "type": "object"
-      },
-      "AdminUserServiceBody": {
-        "properties": {
-          "service_id": {
-            "exclusiveMinimum": 0,
-            "type": [
-              "number",
-              "null"
-            ]
-          }
-        },
-        "required": [
-          "service_id"
-        ],
-        "type": "object"
-      },
-      "AdministrationConnectionLog": {
-        "properties": {
-          "action": {
-            "type": "string"
-          },
-          "device_info": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "ip_address": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "occurred_at": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "session_id": {
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        },
-        "required": [
-          "action",
-          "session_id",
-          "ip_address",
-          "device_info",
-          "occurred_at"
-        ],
-        "type": "object"
-      },
-      "AdministrationConnectionLogs": {
-        "items": {
-          "$ref": "#/components/schemas/AdministrationConnectionLog"
-        },
-        "type": "array"
-      },
-      "AdministrationGroup": {
-        "properties": {
-          "color": {
-            "$ref": "#/components/schemas/AdministrationGroupColorProperty"
-          },
-          "description": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "id": {
-            "type": "number"
-          },
-          "name": {
-            "type": "string"
-          },
-          "owner_id": {
-            "type": "number"
-          },
-          "project_count": {
-            "minimum": 0,
-            "type": "number"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "description",
-          "owner_id"
-        ],
-        "type": "object"
-      },
-      "AdministrationGroupColor": {
-        "enum": [
-          "blue",
-          "teal",
-          "green",
-          "orange",
-          "purple",
-          "pink",
-          "neutral",
-          null
-        ],
-        "type": [
-          "string",
-          "null"
-        ]
-      },
-      "AdministrationGroupColorProperty": {
-        "enum": [
-          "blue",
-          "teal",
-          "green",
-          "orange",
-          "purple",
-          "pink",
-          "neutral",
-          null
-        ],
-        "type": [
-          "string",
-          "null"
-        ]
-      },
-      "AdministrationGroupMember": {
-        "properties": {
-          "email": {
-            "type": "string"
-          },
-          "first_name": {
-            "type": "string"
-          },
-          "id": {
-            "type": "number"
-          },
-          "is_archived": {
-            "type": "boolean"
-          },
-          "last_name": {
-            "type": "string"
-          },
-          "phone_country": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "phone_number": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "status": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "first_name",
-          "last_name",
-          "email",
-          "phone_number",
-          "status",
-          "is_archived"
-        ],
-        "type": "object"
-      },
-      "AdministrationProjectWithoutGroup": {
-        "properties": {
-          "createdAt": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "id": {
-            "type": "string"
-          },
-          "title": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "title",
-          "createdAt"
-        ],
-        "type": "object"
-      },
-      "AdministrationProjectsWithoutGroup": {
-        "properties": {
-          "projects": {
-            "items": {
-              "$ref": "#/components/schemas/AdministrationProjectWithoutGroup"
-            },
-            "type": "array"
-          },
-          "total": {
-            "minimum": 0,
-            "type": "number"
-          }
-        },
-        "required": [
-          "total",
-          "projects"
-        ],
-        "type": "object"
-      },
-      "AdministrationRole": {
-        "properties": {
-          "can_be_deleted": {
-            "type": [
-              "boolean",
-              "null"
-            ]
-          },
-          "description": {
-            "type": "string"
-          },
-          "id": {
-            "type": "number"
-          },
-          "modules": {
-            "items": {
-              "$ref": "#/components/schemas/AdministrationRoleModule"
-            },
-            "type": "array"
-          },
-          "name": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "description"
-        ],
-        "type": "object"
-      },
-      "AdministrationRoleModule": {
-        "enum": [
-          "dashboard",
-          "projects",
-          "calendar",
-          "messages",
-          "training",
-          "admin",
-          "settings"
-        ],
-        "type": "string"
-      },
-      "AdministrationSecurityAlert": {
-        "properties": {
-          "acknowledged_at": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "created_at": {
-            "type": "string"
-          },
-          "device_info": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "id": {
-            "type": "number"
-          },
-          "ip_address": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "level": {
-            "$ref": "#/components/schemas/AdministrationSecurityAlertLevel"
-          },
-          "user": {
-            "$ref": "#/components/schemas/AdministrationSecurityAlertUser"
-          }
-        },
-        "required": [
-          "id",
-          "level",
-          "ip_address",
-          "device_info",
-          "created_at",
-          "acknowledged_at",
-          "user"
-        ],
-        "type": "object"
-      },
-      "AdministrationSecurityAlertLevel": {
-        "enum": [
-          "certain",
-          "possible"
-        ],
-        "type": "string"
-      },
-      "AdministrationSecurityAlertUser": {
-        "properties": {
-          "first_name": {
-            "type": "string"
-          },
-          "id": {
-            "type": "number"
-          },
-          "last_name": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "first_name",
-          "last_name"
-        ],
-        "type": "object"
-      },
-      "AdministrationSecurityAlerts": {
-        "items": {
-          "$ref": "#/components/schemas/AdministrationSecurityAlert"
-        },
-        "type": "array"
-      },
-      "AdministrationService": {
-        "properties": {
-          "agents": {
-            "minimum": 0,
-            "type": "number"
-          },
-          "created_at": {
-            "type": "string"
-          },
-          "id": {
-            "type": "number"
-          },
-          "name": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "created_at",
-          "agents"
-        ],
-        "type": "object"
-      },
-      "AdministrationServiceRef": {
-        "properties": {
-          "id": {
-            "type": "number"
-          },
-          "name": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "name"
-        ],
-        "type": "object"
-      },
-      "AdministrationServices": {
-        "properties": {
-          "services": {
-            "items": {
-              "$ref": "#/components/schemas/AdministrationService"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "services"
-        ],
-        "type": "object"
-      },
-      "AdministrationSession": {
-        "properties": {
-          "created_at": {
-            "type": "string"
-          },
-          "device_info": {
-            "type": "string"
-          },
-          "expires_at": {
-            "type": "string"
-          },
-          "id": {
-            "type": "string"
-          },
-          "ip_address": {
-            "type": "string"
-          },
-          "revoked_at": {
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        },
-        "required": [
-          "id",
-          "device_info",
-          "ip_address",
-          "created_at",
-          "expires_at",
-          "revoked_at"
-        ],
-        "type": "object"
-      },
-      "AdministrationUser": {
-        "properties": {
-          "account_status": {
-            "$ref": "#/components/schemas/AdministrationUserAccountStatus"
-          },
-          "active_sessions": {
-            "minimum": 0,
-            "type": "number"
-          },
-          "email": {
-            "type": "string"
-          },
-          "first_name": {
-            "type": "string"
-          },
-          "id": {
-            "type": "number"
-          },
-          "is_archived": {
-            "type": "boolean"
-          },
-          "last_login_at": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "last_name": {
-            "type": "string"
-          },
-          "phone_country": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "phone_number": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "roles": {
-            "items": {
-              "$ref": "#/components/schemas/AdministrationUserRolesItem"
-            },
-            "type": "array"
-          },
-          "service": {
-            "$ref": "#/components/schemas/AdministrationUserService"
-          },
-          "status": {
-            "type": "string"
-          },
-          "two_factor": {
-            "$ref": "#/components/schemas/AdministrationUserTwoFactor"
-          }
-        },
-        "required": [
-          "id",
-          "first_name",
-          "last_name",
-          "email",
-          "phone_number",
-          "status",
-          "is_archived",
-          "roles",
-          "account_status",
-          "active_sessions",
-          "last_login_at",
-          "two_factor"
-        ],
-        "type": "object"
-      },
-      "AdministrationUserAccountStatus": {
-        "enum": [
-          "active",
-          "invited",
-          "inactive",
-          "suspended"
-        ],
-        "type": "string"
-      },
-      "AdministrationUserRolesItem": {
-        "properties": {
-          "id": {
-            "type": "number"
-          },
-          "name": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "name"
-        ],
-        "type": "object"
-      },
-      "AdministrationUserService": {
-        "anyOf": [
-          {
-            "properties": {
-              "id": {
-                "type": "number"
-              },
-              "name": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "id",
-              "name"
-            ],
-            "type": "object"
-          },
-          {
-            "type": "null"
-          }
-        ]
-      },
-      "AdministrationUserSessions": {
-        "properties": {
-          "sessions": {
-            "items": {
-              "$ref": "#/components/schemas/AdministrationSession"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "sessions"
-        ],
-        "type": "object"
-      },
-      "AdministrationUserTwoFactor": {
-        "properties": {
-          "last_verified_at": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "methods": {
-            "items": {
-              "$ref": "#/components/schemas/AdministrationUserTwoFactorMethodsItem"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "methods",
-          "last_verified_at"
-        ],
-        "type": "object"
-      },
-      "AdministrationUserTwoFactorMethodsItem": {
-        "enum": [
-          "totp",
-          "passkey",
-          "backup_codes"
-        ],
-        "type": "string"
-      },
-      "AdministrationUsersPage": {
-        "properties": {
-          "page": {
-            "type": "number"
-          },
-          "page_size": {
-            "type": "number"
-          },
-          "total": {
-            "type": "number"
-          },
-          "total_pages": {
-            "type": "number"
-          },
-          "users": {
-            "items": {
-              "$ref": "#/components/schemas/AdministrationUser"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "users",
-          "page",
-          "page_size",
-          "total",
-          "total_pages"
-        ],
-        "type": "object"
-      },
-      "AuthSessionResponse": {
-        "properties": {
-          "message": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "message"
-        ],
-        "type": "object"
-      },
-      "CheckApisResponse": {
-        "properties": {
-          "core_api": {
-            "$ref": "#/components/schemas/CheckApisResponseCoreApi"
-          },
-          "status": {
-            "$ref": "#/components/schemas/CheckApisResponseStatus"
-          }
-        },
-        "required": [
-          "status",
-          "core_api"
-        ],
-        "type": "object"
-      },
-      "CheckApisResponseCoreApi": {
-        "enum": [
-          "Connected",
-          "Unreachable"
-        ],
-        "type": "string"
-      },
-      "CheckApisResponseStatus": {
-        "enum": [
-          "OK",
-          "Error"
-        ],
-        "type": "string"
-      },
-      "CoreResponse": {
-        "properties": {},
-        "required": [],
-        "type": "object"
-      },
-      "ErrorResponse": {
-        "properties": {
-          "error": {
-            "$ref": "#/components/schemas/ErrorResponseError"
-          }
-        },
-        "required": [
-          "error"
-        ],
-        "type": "object"
-      },
-      "ErrorResponseError": {
-        "properties": {
-          "code": {
-            "$ref": "#/components/schemas/ErrorResponseErrorCode"
-          },
-          "details": {
-            "items": {
-              "$ref": "#/components/schemas/ErrorResponseErrorDetailsItem"
-            },
-            "type": "array"
-          },
-          "message": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "code",
-          "message",
-          "details"
-        ],
-        "type": "object"
-      },
-      "ErrorResponseErrorCode": {
-        "enum": [
-          "BAD_REQUEST",
-          "UNAUTHORIZED",
-          "FORBIDDEN",
-          "NOT_FOUND",
-          "CONFLICT",
-          "PAYLOAD_TOO_LARGE",
-          "UNPROCESSABLE_ENTITY",
-          "TOO_MANY_REQUESTS",
-          "INTERNAL_ERROR",
-          "BAD_GATEWAY",
-          "SERVICE_UNAVAILABLE",
-          "GATEWAY_TIMEOUT"
-        ],
-        "type": "string"
-      },
-      "ErrorResponseErrorDetailsItem": {
-        "properties": {
-          "message": {
-            "type": "string"
-          },
-          "path": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "message"
+          "token"
         ],
         "type": "object"
       },
@@ -1219,7 +21,7 @@
             "type": "string"
           },
           "token": {
-            "minLength": 1,
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
             "type": "string"
           }
         },
@@ -1241,181 +43,81 @@
         ],
         "type": "object"
       },
-      "GetAdminGroups200": {
+      "JwkView": {
         "properties": {
-          "groups": {
-            "items": {
-              "$ref": "#/components/schemas/AdministrationGroup"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "groups"
-        ],
-        "type": "object"
-      },
-      "GetAdminGroupsGroupId200": {
-        "properties": {
-          "group": {
-            "$ref": "#/components/schemas/AdministrationGroup"
-          }
-        },
-        "required": [
-          "group"
-        ],
-        "type": "object"
-      },
-      "GetAdminGroupsGroupIdUsers200": {
-        "properties": {
-          "users": {
-            "items": {
-              "$ref": "#/components/schemas/AdministrationGroupMember"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "users"
-        ],
-        "type": "object"
-      },
-      "GetAdminGroupsParams": {
-        "properties": {
-          "limit": {
-            "maximum": 500,
-            "minimum": 1,
-            "type": "number"
-          },
-          "offset": {
-            "maximum": 1000000,
-            "minimum": 0,
-            "type": [
-              "number",
-              "null"
-            ]
-          }
-        },
-        "required": [],
-        "type": "object"
-      },
-      "GetAdminRoles200": {
-        "properties": {
-          "roles": {
-            "items": {
-              "$ref": "#/components/schemas/AdministrationRole"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "roles"
-        ],
-        "type": "object"
-      },
-      "GetAdminSessions200": {
-        "properties": {
-          "sessions": {
-            "items": {
-              "$ref": "#/components/schemas/AdministrationSession"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "sessions"
-        ],
-        "type": "object"
-      },
-      "GetAdminSessionsHistory200": {
-        "properties": {
-          "sessions": {
-            "items": {
-              "$ref": "#/components/schemas/AdministrationSession"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "sessions"
-        ],
-        "type": "object"
-      },
-      "GetAdminSessionsHistoryParams": {
-        "properties": {
-          "limit": {
-            "maximum": 500,
-            "minimum": 1,
-            "type": "number"
-          },
-          "offset": {
-            "maximum": 1000000,
-            "minimum": 0,
-            "type": [
-              "number",
-              "null"
-            ]
-          }
-        },
-        "required": [],
-        "type": "object"
-      },
-      "GetAdminUsersAccountStatus": {
-        "enum": [
-          "active",
-          "invited",
-          "inactive",
-          "suspended"
-        ],
-        "type": "string"
-      },
-      "GetAdminUsersParams": {
-        "properties": {
-          "account_status": {
-            "$ref": "#/components/schemas/GetAdminUsersAccountStatus"
-          },
-          "page": {
-            "exclusiveMinimum": 0,
-            "type": "number"
-          },
-          "page_size": {
-            "maximum": 20,
-            "minimum": 1,
-            "type": "number"
-          },
-          "role_id": {
-            "exclusiveMinimum": 0,
-            "type": "number"
-          },
-          "search": {
-            "maxLength": 100,
+          "alg": {
             "type": "string"
           },
-          "sort": {
-            "$ref": "#/components/schemas/GetAdminUsersSort"
-          }
-        },
-        "required": [],
-        "type": "object"
-      },
-      "GetAdminUsersSort": {
-        "enum": [
-          "name",
-          "-name"
-        ],
-        "type": "string"
-      },
-      "LoginSessionResponse": {
-        "properties": {
-          "message": {
+          "crv": {
             "type": "string"
           },
+          "kid": {
+            "type": "string"
+          },
+          "kty": {
+            "type": "string"
+          },
+          "use": {
+            "type": "string"
+          },
+          "x": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "alg",
+          "crv",
+          "kid",
+          "kty",
+          "use",
+          "x"
+        ],
+        "type": "object"
+      },
+      "JwksView": {
+        "properties": {
+          "keys": {
+            "items": {
+              "$ref": "#/components/schemas/JwkView"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "keys"
+        ],
+        "type": "object"
+      },
+      "LoginFirstConnectionResponseView": {
+        "properties": {
+          "token": {
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "type": "object"
+      },
+      "LoginResponseView": {
+        "properties": {
           "passkey_offer": {
-            "$ref": "#/components/schemas/PasskeyOffer"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PasskeyOfferView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "refresh_token": {
+            "type": "string"
           }
         },
         "required": [
-          "message"
+          "refresh_token"
         ],
         "type": "object"
       },
@@ -1423,73 +125,60 @@
         "properties": {
           "code": {
             "maxLength": 32,
-            "minLength": 1,
             "type": "string"
           },
           "token": {
             "maxLength": 512,
-            "minLength": 1,
             "type": "string"
           }
         },
         "required": [
-          "token",
-          "code"
+          "code",
+          "token"
         ],
         "type": "object"
       },
       "LoginView": {
         "properties": {
           "device_info": {
+            "maxLength": 512,
             "type": "string"
           },
           "email": {
+            "maxLength": 320,
             "type": "string"
           },
           "password": {
-            "minLength": 1,
+            "maxLength": 255,
             "type": "string"
           }
         },
         "required": [
+          "device_info",
           "email",
-          "password",
-          "device_info"
-        ],
-        "type": "object"
-      },
-      "LogoutResponse": {
-        "properties": {
-          "message": {
-            "type": "string"
-          },
-          "session_revoked": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "message",
-          "session_revoked"
+          "password"
         ],
         "type": "object"
       },
       "LogoutView": {
         "properties": {
           "refresh_token": {
-            "minLength": 1,
+            "maxLength": 512,
             "type": "string"
           }
         },
-        "required": [],
+        "required": [
+          "refresh_token"
+        ],
         "type": "object"
       },
-      "PasskeyLoginOptionsResponse": {
+      "PasskeyLoginOptionsView": {
         "properties": {
           "id": {
             "type": "string"
           },
           "options": {
-            "$ref": "#/components/schemas/PasskeyLoginOptionsResponseOptions"
+            "$ref": "#/components/schemas/PasskeyLoginOptionsViewOptions"
           }
         },
         "required": [
@@ -1498,7 +187,7 @@
         ],
         "type": "object"
       },
-      "PasskeyLoginOptionsResponseOptions": {
+      "PasskeyLoginOptionsViewOptions": {
         "properties": {},
         "required": [],
         "type": "object"
@@ -1514,14 +203,13 @@
           },
           "id": {
             "maxLength": 512,
-            "minLength": 1,
             "type": "string"
           }
         },
         "required": [
-          "id",
           "credential",
-          "device_info"
+          "device_info",
+          "id"
         ],
         "type": "object"
       },
@@ -1530,7 +218,7 @@
         "required": [],
         "type": "object"
       },
-      "PasskeyOffer": {
+      "PasskeyOfferView": {
         "properties": {
           "allowed": {
             "type": "boolean"
@@ -1545,10 +233,10 @@
         ],
         "type": "object"
       },
-      "PasskeyRegisterOptionsResponse": {
+      "PasskeyRegisterOptionsView": {
         "properties": {
           "options": {
-            "$ref": "#/components/schemas/PasskeyRegisterOptionsResponseOptions"
+            "$ref": "#/components/schemas/PasskeyRegisterOptionsViewOptions"
           }
         },
         "required": [
@@ -1556,7 +244,7 @@
         ],
         "type": "object"
       },
-      "PasskeyRegisterOptionsResponseOptions": {
+      "PasskeyRegisterOptionsViewOptions": {
         "properties": {},
         "required": [],
         "type": "object"
@@ -1573,8 +261,8 @@
           }
         },
         "required": [
-          "label",
-          "credential"
+          "credential",
+          "label"
         ],
         "type": "object"
       },
@@ -1596,7 +284,45 @@
         ],
         "type": "object"
       },
-      "PasskeyResponse": {
+      "PasskeySetupCompletedView": {
+        "properties": {
+          "refresh_token": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "refresh_token"
+        ],
+        "type": "object"
+      },
+      "PasskeySetupView": {
+        "properties": {
+          "credential": {
+            "$ref": "#/components/schemas/PasskeySetupViewCredential"
+          },
+          "label": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "token": {
+            "maxLength": 512,
+            "type": "string"
+          }
+        },
+        "required": [
+          "credential",
+          "label",
+          "token"
+        ],
+        "type": "object"
+      },
+      "PasskeySetupViewCredential": {
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "PasskeyView": {
         "properties": {
           "created_at": {
             "type": "string"
@@ -1621,101 +347,50 @@
           }
         },
         "required": [
-          "id",
-          "label",
-          "provider",
           "created_at",
-          "last_used_at"
+          "id",
+          "label"
         ],
         "type": "object"
       },
-      "PasskeySetupView": {
-        "properties": {
-          "credential": {
-            "$ref": "#/components/schemas/PasskeySetupViewCredential"
-          },
-          "label": {
-            "maxLength": 100,
-            "minLength": 1,
-            "type": "string"
-          },
-          "token": {
-            "maxLength": 512,
-            "minLength": 1,
-            "type": "string"
-          }
-        },
-        "required": [
-          "token",
-          "label",
-          "credential"
-        ],
-        "type": "object"
-      },
-      "PasskeySetupViewCredential": {
-        "properties": {},
-        "required": [],
-        "type": "object"
-      },
-      "PostAuthLogin412": {
-        "properties": {
-          "token": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "token"
-        ],
-        "type": "object"
-      },
-      "RefreshResponse": {
-        "properties": {
-          "message": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "message"
-        ],
-        "type": "object"
-      },
-      "RefreshView": {
-        "properties": {
-          "refresh_token": {
-            "minLength": 1,
-            "type": "string"
-          }
-        },
-        "required": [],
-        "type": "object"
-      },
-      "ReportSessionResponse": {
-        "properties": {
-          "revoked": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "revoked"
-        ],
-        "type": "object"
-      },
-      "ReportSessionView": {
+      "RefreshRequestView": {
         "properties": {
           "device_info": {
-            "maxLength": 255,
-            "type": "string"
+            "maxLength": 512,
+            "type": [
+              "string",
+              "null"
+            ]
           },
-          "ip_address": {
+          "refresh_token": {
+            "maxLength": 512,
             "type": "string"
-          },
-          "level": {
-            "$ref": "#/components/schemas/SuspicionLevel"
           }
         },
         "required": [
-          "level",
-          "ip_address"
+          "refresh_token"
+        ],
+        "type": "object"
+      },
+      "RefreshResponseView": {
+        "properties": {
+          "refresh_token": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "refresh_token"
+        ],
+        "type": "object"
+      },
+      "ResetPasswordResponseView": {
+        "properties": {
+          "refresh_token": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "refresh_token"
         ],
         "type": "object"
       },
@@ -1736,9 +411,9 @@
           }
         },
         "required": [
-          "token",
+          "device_info",
           "new_password",
-          "device_info"
+          "token"
         ],
         "type": "object"
       },
@@ -1763,155 +438,17 @@
             ]
           },
           "level": {
-            "$ref": "#/components/schemas/SecurityAlertLevel"
+            "type": "string"
           }
         },
         "required": [
+          "created_at",
           "id",
-          "level",
-          "ip_address",
-          "device_info",
-          "created_at"
+          "level"
         ],
         "type": "object"
       },
-      "SecurityAlertLevel": {
-        "enum": [
-          "certain",
-          "possible"
-        ],
-        "type": "string"
-      },
-      "SessionResponse": {
-        "properties": {
-          "groups": {
-            "items": {
-              "$ref": "#/components/schemas/SessionResponseGroupsItem"
-            },
-            "type": "array"
-          },
-          "modules": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "roles": {
-            "items": {
-              "$ref": "#/components/schemas/SessionResponseRolesItem"
-            },
-            "type": "array"
-          },
-          "user": {
-            "$ref": "#/components/schemas/SessionResponseUser"
-          }
-        },
-        "required": [
-          "user",
-          "groups",
-          "roles"
-        ],
-        "type": "object"
-      },
-      "SessionResponseGroupsItem": {
-        "properties": {
-          "description": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "id": {
-            "type": "number"
-          },
-          "name": {
-            "type": "string"
-          },
-          "owner_id": {
-            "type": "number"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "owner_id"
-        ],
-        "type": "object"
-      },
-      "SessionResponseRolesItem": {
-        "anyOf": [
-          {
-            "type": "string"
-          },
-          {
-            "properties": {
-              "id": {
-                "type": "number"
-              },
-              "name": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "name"
-            ],
-            "type": "object"
-          }
-        ]
-      },
-      "SessionResponseUser": {
-        "properties": {
-          "email": {
-            "type": "string"
-          },
-          "first_name": {
-            "type": "string"
-          },
-          "id": {
-            "type": [
-              "string",
-              "number"
-            ]
-          },
-          "last_name": {
-            "type": "string"
-          },
-          "phone": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "phone_country": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "role": {
-            "type": "string"
-          },
-          "status": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "first_name",
-          "last_name",
-          "email",
-          "status"
-        ],
-        "type": "object"
-      },
-      "SuspicionLevel": {
-        "enum": [
-          "certain",
-          "possible",
-          "ip_change"
-        ],
-        "type": "string"
-      },
-      "TwoFactorEnrolmentCompletedResponse": {
+      "SetupCompletedView": {
         "properties": {
           "backup_codes": {
             "items": {
@@ -1919,95 +456,60 @@
             },
             "type": "array"
           },
-          "message": {
+          "refresh_token": {
             "type": "string"
           }
         },
         "required": [
-          "message",
-          "backup_codes"
+          "backup_codes",
+          "refresh_token"
         ],
         "type": "object"
       },
-      "TwoFactorEnrolmentResponse": {
+      "SetupConfirmView": {
         "properties": {
-          "otpauth_uri": {
+          "code": {
+            "maxLength": 32,
             "type": "string"
           },
-          "secret": {
+          "token": {
+            "maxLength": 512,
             "type": "string"
           }
         },
         "required": [
-          "secret",
-          "otpauth_uri"
+          "code",
+          "token"
         ],
         "type": "object"
       },
-      "TwoFactorPolicy": {
+      "SetupTokenView": {
         "properties": {
-          "backup_codes_allowed": {
-            "type": "boolean"
-          },
-          "passkey_allowed": {
-            "type": "boolean"
-          },
-          "required": {
-            "type": "boolean"
-          },
-          "totp_allowed": {
-            "type": "boolean"
-          },
-          "updated_at": {
+          "token": {
+            "maxLength": 512,
             "type": "string"
-          },
-          "updated_by": {
-            "type": [
-              "number",
-              "null"
-            ]
           }
         },
         "required": [
-          "required",
-          "totp_allowed",
-          "passkey_allowed",
-          "backup_codes_allowed",
-          "updated_by",
-          "updated_at"
+          "token"
         ],
         "type": "object"
       },
-      "TwoFactorPolicyUpdate": {
-        "properties": {
-          "backup_codes_allowed": {
-            "type": "boolean"
-          },
-          "passkey_allowed": {
-            "type": "boolean"
-          },
-          "required": {
-            "type": "boolean"
-          },
-          "totp_allowed": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "required",
-          "totp_allowed",
-          "passkey_allowed",
-          "backup_codes_allowed"
-        ],
-        "type": "object"
-      },
-      "TwoFactorRequiredResponse": {
+      "TwoFactorRequiredView": {
         "properties": {
           "policy": {
-            "$ref": "#/components/schemas/TwoFactorRequiredResponsePolicy"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TwoFactorSetupPolicyView"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "status": {
-            "$ref": "#/components/schemas/TwoFactorRequiredResponseStatus"
+            "pattern": "^2fa_(setup_)?required$",
+            "type": "string"
           },
           "token": {
             "type": "string"
@@ -2019,7 +521,7 @@
         ],
         "type": "object"
       },
-      "TwoFactorRequiredResponsePolicy": {
+      "TwoFactorSetupPolicyView": {
         "properties": {
           "backup_codes_allowed": {
             "type": "boolean"
@@ -2032,128 +534,45 @@
           }
         },
         "required": [
-          "totp_allowed",
+          "backup_codes_allowed",
           "passkey_allowed",
-          "backup_codes_allowed"
+          "totp_allowed"
         ],
         "type": "object"
       },
-      "TwoFactorRequiredResponseStatus": {
-        "enum": [
-          "2fa_required",
-          "2fa_setup_required"
-        ],
-        "type": "string"
-      },
-      "TwoFactorSetupConfirmView": {
+      "TwoFactorSetupView": {
         "properties": {
-          "code": {
-            "maxLength": 32,
-            "minLength": 1,
+          "otpauth_uri": {
             "type": "string"
           },
-          "token": {
-            "maxLength": 512,
-            "minLength": 1,
+          "secret": {
             "type": "string"
           }
         },
         "required": [
-          "token",
-          "code"
-        ],
-        "type": "object"
-      },
-      "TwoFactorSetupTokenView": {
-        "properties": {
-          "token": {
-            "maxLength": 512,
-            "minLength": 1,
-            "type": "string"
-          }
-        },
-        "required": [
-          "token"
-        ],
-        "type": "object"
-      },
-      "UserIdParams": {
-        "properties": {
-          "userId": {
-            "exclusiveMinimum": 0,
-            "type": "number"
-          }
-        },
-        "required": [
-          "userId"
+          "otpauth_uri",
+          "secret"
         ],
         "type": "object"
       }
     }
   },
   "info": {
-    "title": "bff_user",
-    "version": "1.0.0",
-    "x-source-package": "@mairie360/bff-user-openapi@0.0.0-dev.873be3f495abc2132475d3d780a00db064ee9c60"
+    "title": "@mairie360/auth-api-openapi",
+    "version": "0.0.0-dev-6743092",
+    "x-source-package": "@mairie360/auth-api-openapi@0.0.0-dev-6743092"
   },
   "openapi": "3.1.0",
   "paths": {
-    "/admin/groups": {
-      "get": {
-        "operationId": "getAdminGroups",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "limit",
-            "required": false,
-            "schema": {
-              "maximum": 500,
-              "minimum": 1,
-              "type": "number"
-            }
-          },
-          {
-            "in": "query",
-            "name": "offset",
-            "required": false,
-            "schema": {
-              "maximum": 1000000,
-              "minimum": 0,
-              "type": [
-                "number",
-                "null"
-              ]
-            }
-          }
-        ],
-        "responses": {
-          "2XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/GetAdminGroups200"
-                    },
-                    {
-                      "$ref": "#/components/schemas/CoreResponse"
-                    }
-                  ]
-                }
-              }
-            },
-            "description": "Succès (seul statut typé par orval)"
-          }
-        }
-      },
+    "/api/v1/auth/2fa/confirm": {
       "post": {
-        "operationId": "postAdminGroups",
+        "operationId": "confirmLoginTwoFactor",
         "parameters": [],
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/AdminGroupCreateBody"
+                "$ref": "#/components/schemas/SetupConfirmView"
               }
             }
           },
@@ -2164,7 +583,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CoreResponse"
+                  "$ref": "#/components/schemas/SetupCompletedView"
                 }
               }
             },
@@ -2173,150 +592,15 @@
         }
       }
     },
-    "/admin/groups/{groupId}": {
-      "delete": {
-        "operationId": "deleteAdminGroupsGroupId",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "groupId",
-            "required": true,
-            "schema": {
-              "type": "number"
-            }
-          }
-        ],
-        "responses": {
-          "2XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CoreResponse"
-                }
-              }
-            },
-            "description": "Succès (seul statut typé par orval)"
-          }
-        }
-      },
-      "get": {
-        "operationId": "getAdminGroupsGroupId",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "groupId",
-            "required": true,
-            "schema": {
-              "type": "number"
-            }
-          }
-        ],
-        "responses": {
-          "2XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/GetAdminGroupsGroupId200"
-                    },
-                    {
-                      "$ref": "#/components/schemas/CoreResponse"
-                    }
-                  ]
-                }
-              }
-            },
-            "description": "Succès (seul statut typé par orval)"
-          }
-        }
-      },
-      "patch": {
-        "operationId": "patchAdminGroupsGroupId",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "groupId",
-            "required": true,
-            "schema": {
-              "type": "number"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AdminGroupPatchBody"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "2XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CoreResponse"
-                }
-              }
-            },
-            "description": "Succès (seul statut typé par orval)"
-          }
-        }
-      }
-    },
-    "/admin/groups/{groupId}/users": {
-      "get": {
-        "operationId": "getAdminGroupsGroupIdUsers",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "groupId",
-            "required": true,
-            "schema": {
-              "type": "number"
-            }
-          }
-        ],
-        "responses": {
-          "2XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/GetAdminGroupsGroupIdUsers200"
-                    },
-                    {
-                      "$ref": "#/components/schemas/CoreResponse"
-                    }
-                  ]
-                }
-              }
-            },
-            "description": "Succès (seul statut typé par orval)"
-          }
-        }
-      },
+    "/api/v1/auth/2fa/setup": {
       "post": {
-        "operationId": "postAdminGroupsGroupIdUsers",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "groupId",
-            "required": true,
-            "schema": {
-              "type": "number"
-            }
-          }
-        ],
+        "operationId": "setupLoginTwoFactor",
+        "parameters": [],
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/AdminGroupUserBody"
+                "$ref": "#/components/schemas/SetupTokenView"
               }
             }
           },
@@ -2327,7 +611,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CoreResponse"
+                  "$ref": "#/components/schemas/TwoFactorSetupView"
                 }
               }
             },
@@ -2336,91 +620,15 @@
         }
       }
     },
-    "/admin/groups/{groupId}/users/{userId}": {
-      "delete": {
-        "operationId": "deleteAdminGroupsGroupIdUsersUserId",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "groupId",
-            "required": true,
-            "schema": {
-              "type": "number"
-            }
-          },
-          {
-            "in": "path",
-            "name": "userId",
-            "required": true,
-            "schema": {
-              "type": "number"
-            }
-          }
-        ],
-        "responses": {
-          "2XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CoreResponse"
-                }
-              }
-            },
-            "description": "Succès (seul statut typé par orval)"
-          }
-        }
-      }
-    },
-    "/admin/projects-without-group": {
-      "get": {
-        "operationId": "getAdminProjectsWithoutGroup",
-        "parameters": [],
-        "responses": {
-          "2XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AdministrationProjectsWithoutGroup"
-                }
-              }
-            },
-            "description": "Succès (seul statut typé par orval)"
-          }
-        }
-      }
-    },
-    "/admin/roles": {
-      "get": {
-        "operationId": "getAdminRoles",
-        "parameters": [],
-        "responses": {
-          "2XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/GetAdminRoles200"
-                    },
-                    {
-                      "$ref": "#/components/schemas/CoreResponse"
-                    }
-                  ]
-                }
-              }
-            },
-            "description": "Succès (seul statut typé par orval)"
-          }
-        }
-      },
+    "/api/v1/auth/confirm_email": {
       "post": {
-        "operationId": "postAdminRoles",
+        "operationId": "confirmEmail",
         "parameters": [],
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/AdminRoleWriteBody"
+                "$ref": "#/components/schemas/ConfirmEmailView"
               }
             }
           },
@@ -2428,1008 +636,14 @@
         },
         "responses": {
           "2XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CoreResponse"
-                }
-              }
-            },
             "description": "Succès (seul statut typé par orval)"
           }
         }
       }
     },
-    "/admin/roles/{roleId}": {
-      "delete": {
-        "operationId": "deleteAdminRolesRoleId",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "roleId",
-            "required": true,
-            "schema": {
-              "type": "number"
-            }
-          }
-        ],
-        "responses": {
-          "2XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CoreResponse"
-                }
-              }
-            },
-            "description": "Succès (seul statut typé par orval)"
-          }
-        }
-      },
-      "patch": {
-        "operationId": "patchAdminRolesRoleId",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "roleId",
-            "required": true,
-            "schema": {
-              "type": "number"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AdminRolePatchBody"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "2XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CoreResponse"
-                }
-              }
-            },
-            "description": "Succès (seul statut typé par orval)"
-          }
-        }
-      },
-      "put": {
-        "operationId": "putAdminRolesRoleId",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "roleId",
-            "required": true,
-            "schema": {
-              "type": "number"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AdminRoleReplaceBody"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "2XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CoreResponse"
-                }
-              }
-            },
-            "description": "Succès (seul statut typé par orval)"
-          }
-        }
-      }
-    },
-    "/admin/security-alerts": {
-      "get": {
-        "operationId": "getAdminSecurityAlerts",
-        "parameters": [],
-        "responses": {
-          "2XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/AdministrationSecurityAlerts"
-                    },
-                    {
-                      "$ref": "#/components/schemas/CoreResponse"
-                    }
-                  ]
-                }
-              }
-            },
-            "description": "Succès (seul statut typé par orval)"
-          }
-        }
-      }
-    },
-    "/admin/services": {
-      "get": {
-        "operationId": "getAdminServices",
-        "parameters": [],
-        "responses": {
-          "2XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/AdministrationServices"
-                    },
-                    {
-                      "$ref": "#/components/schemas/CoreResponse"
-                    }
-                  ]
-                }
-              }
-            },
-            "description": "Succès (seul statut typé par orval)"
-          }
-        }
-      },
+    "/api/v1/auth/force_change_password": {
       "post": {
-        "operationId": "postAdminServices",
-        "parameters": [],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AdminServiceWriteBody"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "2XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/CoreResponse"
-                    },
-                    {
-                      "$ref": "#/components/schemas/AdministrationService"
-                    }
-                  ]
-                }
-              }
-            },
-            "description": "Succès (seul statut typé par orval)"
-          }
-        }
-      }
-    },
-    "/admin/services/{serviceId}": {
-      "delete": {
-        "operationId": "deleteAdminServicesServiceId",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "serviceId",
-            "required": true,
-            "schema": {
-              "type": "number"
-            }
-          }
-        ],
-        "responses": {
-          "2XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CoreResponse"
-                }
-              }
-            },
-            "description": "Succès (seul statut typé par orval)"
-          }
-        }
-      },
-      "patch": {
-        "operationId": "patchAdminServicesServiceId",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "serviceId",
-            "required": true,
-            "schema": {
-              "type": "number"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AdminServiceRenameBody"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "2XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/AdministrationService"
-                    },
-                    {
-                      "$ref": "#/components/schemas/CoreResponse"
-                    }
-                  ]
-                }
-              }
-            },
-            "description": "Succès (seul statut typé par orval)"
-          }
-        }
-      }
-    },
-    "/admin/sessions": {
-      "get": {
-        "operationId": "getAdminSessions",
-        "parameters": [],
-        "responses": {
-          "2XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/GetAdminSessions200"
-                    },
-                    {
-                      "$ref": "#/components/schemas/CoreResponse"
-                    }
-                  ]
-                }
-              }
-            },
-            "description": "Succès (seul statut typé par orval)"
-          }
-        }
-      }
-    },
-    "/admin/sessions/history": {
-      "get": {
-        "operationId": "getAdminSessionsHistory",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "limit",
-            "required": false,
-            "schema": {
-              "maximum": 500,
-              "minimum": 1,
-              "type": "number"
-            }
-          },
-          {
-            "in": "query",
-            "name": "offset",
-            "required": false,
-            "schema": {
-              "maximum": 1000000,
-              "minimum": 0,
-              "type": [
-                "number",
-                "null"
-              ]
-            }
-          }
-        ],
-        "responses": {
-          "2XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/GetAdminSessionsHistory200"
-                    },
-                    {
-                      "$ref": "#/components/schemas/CoreResponse"
-                    }
-                  ]
-                }
-              }
-            },
-            "description": "Succès (seul statut typé par orval)"
-          }
-        }
-      }
-    },
-    "/admin/sessions/revoke": {
-      "post": {
-        "operationId": "postAdminSessionsRevoke",
-        "parameters": [],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AdminSessionRevokeBody"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "2XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CoreResponse"
-                }
-              }
-            },
-            "description": "Succès (seul statut typé par orval)"
-          }
-        }
-      }
-    },
-    "/admin/two-factor-policy": {
-      "get": {
-        "operationId": "getAdminTwoFactorPolicy",
-        "parameters": [],
-        "responses": {
-          "2XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/TwoFactorPolicy"
-                    },
-                    {
-                      "$ref": "#/components/schemas/CoreResponse"
-                    }
-                  ]
-                }
-              }
-            },
-            "description": "Succès (seul statut typé par orval)"
-          }
-        }
-      },
-      "put": {
-        "operationId": "putAdminTwoFactorPolicy",
-        "parameters": [],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/TwoFactorPolicyUpdate"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "2XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/TwoFactorPolicy"
-                    },
-                    {
-                      "$ref": "#/components/schemas/CoreResponse"
-                    }
-                  ]
-                }
-              }
-            },
-            "description": "Succès (seul statut typé par orval)"
-          }
-        }
-      }
-    },
-    "/admin/users": {
-      "get": {
-        "operationId": "getAdminUsers",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "page",
-            "required": false,
-            "schema": {
-              "exclusiveMinimum": 0,
-              "type": "number"
-            }
-          },
-          {
-            "in": "query",
-            "name": "page_size",
-            "required": false,
-            "schema": {
-              "maximum": 20,
-              "minimum": 1,
-              "type": "number"
-            }
-          },
-          {
-            "in": "query",
-            "name": "search",
-            "required": false,
-            "schema": {
-              "maxLength": 100,
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "account_status",
-            "required": false,
-            "schema": {
-              "$ref": "#/components/schemas/GetAdminUsersAccountStatus"
-            }
-          },
-          {
-            "in": "query",
-            "name": "role_id",
-            "required": false,
-            "schema": {
-              "exclusiveMinimum": 0,
-              "type": "number"
-            }
-          },
-          {
-            "in": "query",
-            "name": "sort",
-            "required": false,
-            "schema": {
-              "$ref": "#/components/schemas/GetAdminUsersSort"
-            }
-          }
-        ],
-        "responses": {
-          "2XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/AdministrationUsersPage"
-                    },
-                    {
-                      "$ref": "#/components/schemas/CoreResponse"
-                    }
-                  ]
-                }
-              }
-            },
-            "description": "Succès (seul statut typé par orval)"
-          }
-        }
-      },
-      "post": {
-        "operationId": "postAdminUsers",
-        "parameters": [],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AdminUserCreateBody"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "2XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CoreResponse"
-                }
-              }
-            },
-            "description": "Succès (seul statut typé par orval)"
-          }
-        }
-      }
-    },
-    "/admin/users/{userId}": {
-      "delete": {
-        "operationId": "deleteAdminUsersUserId",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "userId",
-            "required": true,
-            "schema": {
-              "type": "number"
-            }
-          }
-        ],
-        "responses": {
-          "2XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CoreResponse"
-                }
-              }
-            },
-            "description": "Succès (seul statut typé par orval)"
-          }
-        }
-      },
-      "patch": {
-        "operationId": "patchAdminUsersUserId",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "userId",
-            "required": true,
-            "schema": {
-              "type": "number"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AdminUserPatchBody"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "2XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CoreResponse"
-                }
-              }
-            },
-            "description": "Succès (seul statut typé par orval)"
-          }
-        }
-      }
-    },
-    "/admin/users/{userId}/2fa": {
-      "delete": {
-        "operationId": "deleteAdminUsersUserId2fa",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "userId",
-            "required": true,
-            "schema": {
-              "type": "number"
-            }
-          }
-        ],
-        "responses": {
-          "2XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CoreResponse"
-                }
-              }
-            },
-            "description": "Succès (seul statut typé par orval)"
-          }
-        }
-      }
-    },
-    "/admin/users/{userId}/connection-logs": {
-      "get": {
-        "operationId": "getAdminUsersUserIdConnectionLogs",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "userId",
-            "required": true,
-            "schema": {
-              "type": "number"
-            }
-          }
-        ],
-        "responses": {
-          "2XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/AdministrationConnectionLogs"
-                    },
-                    {
-                      "$ref": "#/components/schemas/CoreResponse"
-                    }
-                  ]
-                }
-              }
-            },
-            "description": "Succès (seul statut typé par orval)"
-          }
-        }
-      }
-    },
-    "/admin/users/{userId}/password": {
-      "patch": {
-        "operationId": "patchAdminUsersUserIdPassword",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "userId",
-            "required": true,
-            "schema": {
-              "type": "number"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AdminUserPasswordResetBody"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "2XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CoreResponse"
-                }
-              }
-            },
-            "description": "Succès (seul statut typé par orval)"
-          }
-        }
-      }
-    },
-    "/admin/users/{userId}/reactivate": {
-      "post": {
-        "operationId": "postAdminUsersUserIdReactivate",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "userId",
-            "required": true,
-            "schema": {
-              "type": "number"
-            }
-          }
-        ],
-        "responses": {
-          "2XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CoreResponse"
-                }
-              }
-            },
-            "description": "Succès (seul statut typé par orval)"
-          }
-        }
-      }
-    },
-    "/admin/users/{userId}/roles": {
-      "post": {
-        "operationId": "postAdminUsersUserIdRoles",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "userId",
-            "required": true,
-            "schema": {
-              "type": "number"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AdminUserRoleBody"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "2XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CoreResponse"
-                }
-              }
-            },
-            "description": "Succès (seul statut typé par orval)"
-          }
-        }
-      }
-    },
-    "/admin/users/{userId}/roles/{roleId}": {
-      "delete": {
-        "operationId": "deleteAdminUsersUserIdRolesRoleId",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "userId",
-            "required": true,
-            "schema": {
-              "type": "number"
-            }
-          },
-          {
-            "in": "path",
-            "name": "roleId",
-            "required": true,
-            "schema": {
-              "type": "number"
-            }
-          }
-        ],
-        "responses": {
-          "2XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CoreResponse"
-                }
-              }
-            },
-            "description": "Succès (seul statut typé par orval)"
-          }
-        }
-      }
-    },
-    "/admin/users/{userId}/service": {
-      "put": {
-        "operationId": "putAdminUsersUserIdService",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "userId",
-            "required": true,
-            "schema": {
-              "type": "number"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AdminUserServiceBody"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "2XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CoreResponse"
-                }
-              }
-            },
-            "description": "Succès (seul statut typé par orval)"
-          }
-        }
-      }
-    },
-    "/admin/users/{userId}/sessions": {
-      "delete": {
-        "operationId": "deleteAdminUsersUserIdSessions",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "userId",
-            "required": true,
-            "schema": {
-              "type": "number"
-            }
-          }
-        ],
-        "responses": {
-          "2XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CoreResponse"
-                }
-              }
-            },
-            "description": "Succès (seul statut typé par orval)"
-          }
-        }
-      },
-      "get": {
-        "operationId": "getAdminUsersUserIdSessions",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "userId",
-            "required": true,
-            "schema": {
-              "type": "number"
-            }
-          }
-        ],
-        "responses": {
-          "2XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/AdministrationUserSessions"
-                    },
-                    {
-                      "$ref": "#/components/schemas/CoreResponse"
-                    }
-                  ]
-                }
-              }
-            },
-            "description": "Succès (seul statut typé par orval)"
-          }
-        }
-      }
-    },
-    "/admin/users/{userId}/sessions/{sessionId}": {
-      "delete": {
-        "operationId": "deleteAdminUsersUserIdSessionsSessionId",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "userId",
-            "required": true,
-            "schema": {
-              "type": "number"
-            }
-          },
-          {
-            "in": "path",
-            "name": "sessionId",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "2XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CoreResponse"
-                }
-              }
-            },
-            "description": "Succès (seul statut typé par orval)"
-          }
-        }
-      }
-    },
-    "/admin/users/{userId}/suspend": {
-      "post": {
-        "operationId": "postAdminUsersUserIdSuspend",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "userId",
-            "required": true,
-            "schema": {
-              "type": "number"
-            }
-          }
-        ],
-        "responses": {
-          "2XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CoreResponse"
-                }
-              }
-            },
-            "description": "Succès (seul statut typé par orval)"
-          }
-        }
-      }
-    },
-    "/auth/2fa/confirm": {
-      "post": {
-        "operationId": "postAuth2faConfirm",
-        "parameters": [],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/TwoFactorSetupConfirmView"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "2XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TwoFactorEnrolmentCompletedResponse"
-                }
-              }
-            },
-            "description": "Succès (seul statut typé par orval)"
-          }
-        }
-      }
-    },
-    "/auth/2fa/setup": {
-      "post": {
-        "operationId": "postAuth2faSetup",
-        "parameters": [],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/TwoFactorSetupTokenView"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "2XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TwoFactorEnrolmentResponse"
-                }
-              }
-            },
-            "description": "Succès (seul statut typé par orval)"
-          }
-        }
-      }
-    },
-    "/auth/force_change_password": {
-      "post": {
-        "operationId": "postAuthForceChangePassword",
+        "operationId": "forceChangePassword",
         "parameters": [],
         "requestBody": {
           "content": {
@@ -3448,9 +662,9 @@
         }
       }
     },
-    "/auth/forgot_password": {
+    "/api/v1/auth/forgot_password": {
       "post": {
-        "operationId": "postAuthForgotPassword",
+        "operationId": "forgotPassword",
         "parameters": [],
         "requestBody": {
           "content": {
@@ -3469,9 +683,27 @@
         }
       }
     },
-    "/auth/login": {
+    "/api/v1/auth/jwks": {
+      "get": {
+        "operationId": "jwks",
+        "parameters": [],
+        "responses": {
+          "2XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JwksView"
+                }
+              }
+            },
+            "description": "Succès (seul statut typé par orval)"
+          }
+        }
+      }
+    },
+    "/api/v1/auth/login": {
       "post": {
-        "operationId": "postAuthLogin",
+        "operationId": "login",
         "parameters": [],
         "requestBody": {
           "content": {
@@ -3484,26 +716,16 @@
           "required": true
         },
         "responses": {
-          "412": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PostAuthLogin412"
-                }
-              }
-            },
-            "description": "Réponse 412 (modèle orval PostAuthLogin412)"
-          },
           "2XX": {
             "content": {
               "application/json": {
                 "schema": {
                   "anyOf": [
                     {
-                      "$ref": "#/components/schemas/LoginSessionResponse"
+                      "$ref": "#/components/schemas/LoginResponseView"
                     },
                     {
-                      "$ref": "#/components/schemas/TwoFactorRequiredResponse"
+                      "$ref": "#/components/schemas/TwoFactorRequiredView"
                     }
                   ]
                 }
@@ -3514,9 +736,9 @@
         }
       }
     },
-    "/auth/login/2fa": {
+    "/api/v1/auth/login/2fa": {
       "post": {
-        "operationId": "postAuthLogin2fa",
+        "operationId": "loginTwoFactor",
         "parameters": [],
         "requestBody": {
           "content": {
@@ -3533,7 +755,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/LoginSessionResponse"
+                  "$ref": "#/components/schemas/LoginResponseView"
                 }
               }
             },
@@ -3542,9 +764,9 @@
         }
       }
     },
-    "/auth/logout": {
+    "/api/v1/auth/logout": {
       "post": {
-        "operationId": "postAuthLogout",
+        "operationId": "logoutWithRefreshToken",
         "parameters": [],
         "requestBody": {
           "content": {
@@ -3554,25 +776,18 @@
               }
             }
           },
-          "required": false
+          "required": true
         },
         "responses": {
           "2XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LogoutResponse"
-                }
-              }
-            },
             "description": "Succès (seul statut typé par orval)"
           }
         }
       }
     },
-    "/auth/passkey": {
+    "/api/v1/auth/passkey": {
       "post": {
-        "operationId": "postAuthPasskey",
+        "operationId": "passkeyLogin",
         "parameters": [],
         "requestBody": {
           "content": {
@@ -3589,7 +804,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthSessionResponse"
+                  "$ref": "#/components/schemas/LoginResponseView"
                 }
               }
             },
@@ -3598,16 +813,16 @@
         }
       }
     },
-    "/auth/passkey/options": {
+    "/api/v1/auth/passkey/options": {
       "post": {
-        "operationId": "postAuthPasskeyOptions",
+        "operationId": "passkeyLoginOptions",
         "parameters": [],
         "responses": {
           "2XX": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PasskeyLoginOptionsResponse"
+                  "$ref": "#/components/schemas/PasskeyLoginOptionsView"
                 }
               }
             },
@@ -3616,9 +831,9 @@
         }
       }
     },
-    "/auth/passkey/setup": {
+    "/api/v1/auth/passkey/setup": {
       "post": {
-        "operationId": "postAuthPasskeySetup",
+        "operationId": "passkeySetup",
         "parameters": [],
         "requestBody": {
           "content": {
@@ -3635,7 +850,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthSessionResponse"
+                  "$ref": "#/components/schemas/PasskeySetupCompletedView"
                 }
               }
             },
@@ -3644,15 +859,15 @@
         }
       }
     },
-    "/auth/passkey/setup/options": {
+    "/api/v1/auth/passkey/setup/options": {
       "post": {
-        "operationId": "postAuthPasskeySetupOptions",
+        "operationId": "passkeySetupOptions",
         "parameters": [],
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/TwoFactorSetupTokenView"
+                "$ref": "#/components/schemas/SetupTokenView"
               }
             }
           },
@@ -3663,7 +878,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PasskeyRegisterOptionsResponse"
+                  "$ref": "#/components/schemas/PasskeyRegisterOptionsView"
                 }
               }
             },
@@ -3672,37 +887,9 @@
         }
       }
     },
-    "/auth/refresh": {
+    "/api/v1/auth/reset_password": {
       "post": {
-        "operationId": "postAuthRefresh",
-        "parameters": [],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RefreshView"
-              }
-            }
-          },
-          "required": false
-        },
-        "responses": {
-          "2XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RefreshResponse"
-                }
-              }
-            },
-            "description": "Succès (seul statut typé par orval)"
-          }
-        }
-      }
-    },
-    "/auth/reset_password": {
-      "post": {
-        "operationId": "postAuthResetPassword",
+        "operationId": "resetPassword",
         "parameters": [],
         "requestBody": {
           "content": {
@@ -3721,10 +908,10 @@
                 "schema": {
                   "anyOf": [
                     {
-                      "$ref": "#/components/schemas/AuthSessionResponse"
+                      "$ref": "#/components/schemas/ResetPasswordResponseView"
                     },
                     {
-                      "$ref": "#/components/schemas/TwoFactorRequiredResponse"
+                      "$ref": "#/components/schemas/TwoFactorRequiredView"
                     }
                   ]
                 }
@@ -3735,74 +922,37 @@
         }
       }
     },
-    "/check_apis": {
-      "get": {
-        "operationId": "getCheckApis",
-        "parameters": [],
-        "responses": {
-          "2XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CheckApisResponse"
-                }
-              }
-            },
-            "description": "Succès (seul statut typé par orval)"
-          }
-        }
-      }
-    },
-    "/health": {
-      "get": {
-        "operationId": "getHealth",
-        "parameters": [],
-        "responses": {
-          "2XX": {
-            "description": "Succès (seul statut typé par orval)"
-          }
-        }
-      }
-    },
-    "/me": {
-      "get": {
-        "operationId": "getMe",
-        "parameters": [],
-        "responses": {
-          "2XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SessionResponse"
-                }
-              }
-            },
-            "description": "Succès (seul statut typé par orval)"
-          }
-        }
-      }
-    },
-    "/session/me": {
-      "get": {
-        "operationId": "getSessionMe",
-        "parameters": [],
-        "responses": {
-          "2XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SessionResponse"
-                }
-              }
-            },
-            "description": "Succès (seul statut typé par orval)"
-          }
-        }
-      }
-    },
-    "/user/me/passkeys": {
+    "/api/v1/sessions/refresh": {
       "post": {
-        "operationId": "postUserMePasskeys",
+        "operationId": "refresh",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefreshRequestView"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "2XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefreshResponseView"
+                }
+              }
+            },
+            "description": "Succès (seul statut typé par orval)"
+          }
+        }
+      }
+    },
+    "/api/v1/user/me/passkeys/": {
+      "post": {
+        "operationId": "registerPasskey",
         "parameters": [],
         "requestBody": {
           "content": {
@@ -3819,7 +969,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PasskeyResponse"
+                  "$ref": "#/components/schemas/PasskeyView"
                 }
               }
             },
@@ -3828,16 +978,16 @@
         }
       }
     },
-    "/user/me/passkeys/options": {
+    "/api/v1/user/me/passkeys/options/": {
       "post": {
-        "operationId": "postUserMePasskeysOptions",
+        "operationId": "passkeyRegisterOptions",
         "parameters": [],
         "responses": {
           "2XX": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PasskeyRegisterOptionsResponse"
+                  "$ref": "#/components/schemas/PasskeyRegisterOptionsView"
                 }
               }
             },
@@ -3846,13 +996,13 @@
         }
       }
     },
-    "/user/me/passkeys/{passkeyId}": {
+    "/api/v1/user/me/passkeys/{id}/": {
       "patch": {
-        "operationId": "patchUserMePasskeysPasskeyId",
+        "operationId": "renameMyPasskey",
         "parameters": [
           {
             "in": "path",
-            "name": "passkeyId",
+            "name": "id",
             "required": true,
             "schema": {
               "type": "number"
@@ -3874,7 +1024,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PasskeyResponse"
+                  "$ref": "#/components/schemas/PasskeyView"
                 }
               }
             },
@@ -3883,9 +1033,9 @@
         }
       }
     },
-    "/user/me/security-alert": {
+    "/api/v1/user/me/security-alert/": {
       "get": {
-        "operationId": "getUserMeSecurityAlert",
+        "operationId": "getMySecurityAlert",
         "parameters": [],
         "responses": {
           "2XX": {
@@ -3901,9 +1051,9 @@
         }
       }
     },
-    "/user/me/security-alert/{alertId}/acknowledge": {
+    "/api/v1/user/me/security-alert/{alertId}/acknowledge/": {
       "post": {
-        "operationId": "postUserMeSecurityAlertAlertIdAcknowledge",
+        "operationId": "acknowledgeMySecurityAlert",
         "parameters": [
           {
             "in": "path",
@@ -3921,26 +1071,16 @@
         }
       }
     },
-    "/user/me/sessions/report": {
-      "post": {
-        "operationId": "postUserMeSessionsReport",
+    "/health": {
+      "get": {
+        "operationId": "health",
         "parameters": [],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ReportSessionView"
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "2XX": {
             "content": {
-              "application/json": {
+              "text/plain": {
                 "schema": {
-                  "$ref": "#/components/schemas/ReportSessionResponse"
+                  "type": "string"
                 }
               }
             },
@@ -3949,25 +1089,16 @@
         }
       }
     },
-    "/user/{userId}/about": {
+    "/ready": {
       "get": {
-        "operationId": "getUserUserIdAbout",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "userId",
-            "required": true,
-            "schema": {
-              "type": "number"
-            }
-          }
-        ],
+        "operationId": "ready",
+        "parameters": [],
         "responses": {
           "2XX": {
             "content": {
-              "application/json": {
+              "text/plain": {
                 "schema": {
-                  "$ref": "#/components/schemas/AboutResponseView"
+                  "type": "string"
                 }
               }
             },

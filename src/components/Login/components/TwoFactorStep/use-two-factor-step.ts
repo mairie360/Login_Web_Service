@@ -22,7 +22,7 @@ export type SecondStepOptions = {
   onSessionOver: () => void;
 };
 
-// Without a Retry-After the BFF still refuses: wait the shortest delay Core announces.
+// Without a Retry-After the API still refuses: wait the shortest delay it announces.
 const DEFAULT_RETRY_SECONDS = 30;
 const TOO_MANY_ATTEMPTS = "Trop de tentatives.";
 const TOTP_LENGTH = 6;

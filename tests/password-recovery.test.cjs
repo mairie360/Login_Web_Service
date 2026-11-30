@@ -2,15 +2,16 @@ const assert = require('node:assert/strict');
 const { test, beforeEach, afterEach } = require('node:test');
 const { NextRequest } = require('next/server');
 const { requireTs } = require('./support/load-ts.cjs');
-const { proxyBffRequest } = requireTs('src/lib/bff-proxy.ts');
+const { POST: forgotPassword } = requireTs('src/app/api/auth/forgot-password/route.ts');
 const { POST: resetPassword } = requireTs('src/app/api/auth/reset-password/route.ts');
-const saved = Object.fromEntries(['BFF_USER_API_URL', 'LOGIN_FRONT_URL', 'NODE_ENV', 'COOKIE_DOMAIN', 'TRUST_INGRESS_IP_HEADERS'].map(key => [key, process.env[key]]));
+const handlers = { forgot_password: forgotPassword, reset_password: resetPassword };
+const saved = Object.fromEntries(['AUTH_API_URL', 'LOGIN_FRONT_URL', 'NODE_ENV', 'COOKIE_DOMAIN', 'TRUST_INGRESS_IP_HEADERS'].map(key => [key, process.env[key]]));
 const realFetch = global.fetch;
 const token = '94a0c99b-e39c-4a8e-96e8-1c8caad20cab';
 const valid = { token, newPassword: 'updated-password' };
 let calls;
 beforeEach(() => {
-  process.env.BFF_USER_API_URL = 'https://bff.example.test';
+  process.env.AUTH_API_URL = 'https://auth.example.test';
   process.env.LOGIN_FRONT_URL = 'https://login.example.test';
   process.env.NODE_ENV = 'test';
   delete process.env.COOKIE_DOMAIN;
@@ -21,30 +22,31 @@ afterEach(() => {
   global.fetch = realFetch;
   for (const [key, value] of Object.entries(saved)) value === undefined ? delete process.env[key] : process.env[key] = value;
 });
-const request = (action, body, headers = {}) => new NextRequest(`https://login.example.test${action.startsWith('/') ? action : `/auth/${action}`}`, { method: 'POST', headers: { 'content-type': 'application/json', 'sec-fetch-site': 'same-origin', origin: 'https://login.example.test', ...headers }, body: JSON.stringify(body) });
-const handle = (action, body, headers) => proxyBffRequest(request(action, body, headers), { params: Promise.resolve({ path: ['auth', action] }) });
-const session = (cookies = ['accessToken=fixture-access; Path=/; HttpOnly; Max-Age=90', 'refreshToken=fixture-refresh; Path=/auth; HttpOnly'], body = { message: 'Signed in' }) => {
-  const headers = new Headers(); for (const cookie of cookies) headers.append('set-cookie', cookie);
-  return Response.json(body, { headers });
-};
+const request = (action, body, headers = {}) => new NextRequest(`https://login.example.test${action.startsWith('/') ? action : `/api/auth/${action.replace('_', '-')}`}`, { method: 'POST', headers: { 'content-type': 'application/json', 'sec-fetch-site': 'same-origin', origin: 'https://login.example.test', ...headers }, body: JSON.stringify(body) });
+const handle = (action, body, headers) => handlers[action](request(action, body, headers));
+const jwt = (seconds) => `head.${Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + seconds })).toString('base64url')}.signature`;
+// What the API answers a reset: the access JWT in `Authorization`, the refresh token in the body.
+const session = (authorization = 'Bearer fixture-access', body = { refresh_token: 'fixture-refresh' }) =>
+  Response.json(body, { headers: authorization ? { authorization } : {} });
 
 test('forgot password forwards only the email and returns a neutral message for the published empty response', async () => {
   const result = await handle('forgot_password', { email: ' agent@example.test ', token: 'must-not-forward' });
   assert.equal(result.status, 200);
   assert.deepEqual(await result.json(), { success: true, message: 'Si un compte existe pour cette adresse, un lien de réinitialisation vient d’être envoyé.' });
-  assert.equal(calls[0].url, 'https://bff.example.test/auth/forgot_password');
+  assert.equal(calls[0].url, 'https://auth.example.test/api/v1/auth/forgot_password');
   assert.deepEqual(JSON.parse(calls[0].init.body), { email: 'agent@example.test' });
   assert.equal(result.headers.get('cache-control'), 'no-store');
   assert.equal(result.headers.get('set-cookie'), null);
 });
-test('reset consumes the real cookie-only session without exposing credentials and preserves frontend scopes', async () => {
+test('reset consumes the session of the API without exposing credentials and preserves frontend scopes', async () => {
   process.env.NODE_ENV = 'production'; process.env.COOKIE_DOMAIN = '.mairie.example';
-  global.fetch = async (url, init) => { calls.push({ url, init }); return session(); };
+  const access = jwt(90);
+  global.fetch = async (url, init) => { calls.push({ url, init }); return session(`Bearer ${access}`); };
   const result = await handle('reset_password', valid, { 'user-agent': 'Fixture browser' });
   assert.equal(result.status, 200); assert.deepEqual(await result.json(), { success: true });
-  assert.equal(calls[0].url, 'https://bff.example.test/auth/reset_password');
+  assert.equal(calls[0].url, 'https://auth.example.test/api/v1/auth/reset_password');
   assert.deepEqual(JSON.parse(calls[0].init.body), { token, new_password: 'updated-password', device_info: 'Fixture browser' });
-  assert.equal(result.cookies.get('accessToken').value, 'fixture-access');
+  assert.equal(result.cookies.get('accessToken').value, access);
   assert.equal(result.cookies.get('refreshToken').value, 'fixture-refresh');
   for (const name of ['accessToken', 'refreshToken']) {
     const cookie = result.cookies.get(name);
@@ -61,67 +63,69 @@ for (const action of ['forgot_password', 'reset_password']) {
     const result = await handle(action, valid, { 'content-type': 'text/plain' }); assert.equal(result.status, 415);
     assert.equal(calls.length, 0);
   });
-  test(action + ' handles malformed and non-object JSON before the BFF', async () => {
+  test(action + ' handles malformed and non-object JSON before the API', async () => {
     for (const body of [null, [], {}, 'text', 42]) {
       const result = await handle(action, body); assert.equal(result.status, 400); assert.equal(result.headers.get('cache-control'), 'no-store');
     }
     const req = request(action, {}); req.json = async () => { throw new SyntaxError('invalid'); };
-    assert.equal((await proxyBffRequest(req, { params: Promise.resolve({ path: ['auth', action] }) })).status, 400);
+    assert.equal((await handlers[action](req)).status, 400);
     assert.equal(calls.length, 0);
   });
   test(action + ' fails closed on absent configuration and transport failures', async () => {
     const body = action === 'forgot_password' ? { email: 'agent@example.test' } : valid;
-    delete process.env.BFF_USER_API_URL;
+    delete process.env.AUTH_API_URL;
     assert.equal((await handle(action, body)).status, 503); assert.equal(calls.length, 0);
-    process.env.BFF_USER_API_URL = 'https://bff.example.test';
+    process.env.AUTH_API_URL = 'https://auth.example.test';
     for (const [name, status] of [['TimeoutError', 504], ['TypeError', 502]]) {
       global.fetch = async () => { throw Object.assign(new Error('secret-sensitive-detail'), { name }); };
       const result = await handle(action, body); assert.equal(result.status, status); assert.equal(result.headers.get('set-cookie'), null); assert.doesNotMatch(JSON.stringify(await result.json()), /secret-sensitive-detail/);
     }
   });
 }
-test('invalid reset tokens and password boundaries never reach the BFF', async () => {
+test('invalid reset tokens and password boundaries never reach the API', async () => {
   for (const body of [{ ...valid, token: '' }, { ...valid, token: 'not-a-uuid' }, { ...valid, newPassword: 'short' }, { ...valid, newPassword: 'a'.repeat(256) }]) assert.equal((await handle('reset_password', body)).status, 400);
   assert.equal(calls.length, 0);
 });
 test('expired or reused reset tokens produce a safe retry message without setting any cookie', async () => {
-  global.fetch = async () => Response.json({ error: { message: token } }, { status: 401, headers: { 'set-cookie': 'accessToken=untrusted; Path=/' } });
+  global.fetch = async () => new Response('Invalid or expired token ' + token, { status: 401, headers: { 'content-type': 'text/plain', 'set-cookie': 'accessToken=untrusted; Path=/' } });
   const result = await handle('reset_password', valid);
   assert.equal(result.status, 401); assert.match((await result.json()).message, /^Lien invalide ou expiré\. Demandez un nouveau lien pour continuer\.$/); assert.equal(result.headers.get('set-cookie'), null);
 });
-for (const [name, cookies, body] of [
-  ['missing session', [], { message: 'Signed in' }], ['partial session', ['accessToken=partial; Path=/'], { message: 'Signed in' }],
-  ['invalid response', undefined, {}], ['expired session', ['accessToken=fixture; Path=/; Max-Age=0', 'refreshToken=fixture; Path=/auth'], { message: 'Signed in' }],
+for (const [name, authorization, body] of [
+  ['missing session', null, {}], ['partial session', 'Bearer partial', {}],
+  ['invalid response', null, { refresh_token: 'fixture-refresh' }], ['expired session', `Bearer ${jwt(-10)}`, { refresh_token: 'fixture-refresh' }],
+  // A reset on a protected account answers 202 with a login token and no session: this screen does not run the second step.
+  ['second step required', null, { status: '2fa_required', token: 'login-token' }],
 ]) test(name + ' cannot report reset success', async () => {
-  global.fetch = async () => session(cookies, body);
+  global.fetch = async () => session(authorization, body);
   const result = await handle('reset_password', valid); assert.equal(result.status, 502); assert.equal(result.headers.get('set-cookie'), null);
 });
 test('production reset requires shared cookie configuration before sending a one-time token', async () => {
   process.env.NODE_ENV = 'production';
   const result = await handle('reset_password', valid); assert.equal(result.status, 503); assert.equal(calls.length, 0);
 });
-test('MAIR-757 an 11-character reset password is refused with the whole policy before reaching the BFF', async () => {
+test('MAIR-757 an 11-character reset password is refused with the whole policy before reaching the API', async () => {
   const result = await resetPassword(request('/api/auth/reset-password', { ...valid, newPassword: 'Velo-2026-x' }));
   assert.equal(result.status, 400);
   assert.match((await result.json()).message, /au moins 12 caractères.*mots de passe courants.*adresse e-mail.*prénom.*nom/);
   assert.equal(calls.length, 0);
 });
-test('MAIR-757 a reset password refused by Core API shows the whole policy', async () => {
-  global.fetch = async () => Response.json({ error: { code: 'BAD_REQUEST', message: 'Bad request', details: [] } }, { status: 400 });
+test('MAIR-757 a reset password refused by the API shows the whole policy', async () => {
+  global.fetch = async () => new Response('Invalid `new_password`: must not be a common password', { status: 400, headers: { 'content-type': 'text/plain' } });
   const result = await resetPassword(request('/api/auth/reset-password', valid));
   assert.equal(result.status, 400);
   assert.match((await result.json()).message, /au moins 12 caractères.*mots de passe courants/);
   assert.equal(result.headers.get('set-cookie'), null);
 });
-test('BFF rejection never reveals registration or sensitive upstream details', async () => {
+test('API rejection never reveals registration or sensitive upstream details', async () => {
   for (const status of [400, 404, 429, 500]) {
-    global.fetch = async () => Response.json({ error: 'registered-agent@example.test ' + token }, { status });
+    global.fetch = async () => new Response('registered-agent@example.test ' + token, { status, headers: { 'content-type': 'text/plain' } });
     const result = await handle('forgot_password', { email: 'agent@example.test' });
     assert.equal(result.status, status); assert.doesNotMatch(JSON.stringify(await result.json()), /registered-agent|94a0c99b/); assert.equal(result.headers.get('set-cookie'), null);
   }
 });
 
-test('the public reset endpoint rejects a cookie session whose success body is not JSON', async () => {
+test('the public reset endpoint rejects a session whose success body is not JSON', async () => {
   global.fetch = async () => new Response('sensitive malformed response', { headers: session().headers });
   const result = await resetPassword(request('/api/auth/reset-password', valid));
   assert.equal(result.status, 502);
@@ -131,7 +135,7 @@ test('the public reset endpoint rejects a cookie session whose success body is n
 
 test('the public reset endpoint translates refusal and throttling without accepting upstream cookies', async () => {
   for (const [status, message] of [[401, /^Lien invalide ou expiré\. Demandez un nouveau lien pour continuer\.$/], [403, /^Lien invalide ou expiré\. Demandez un nouveau lien pour continuer\.$/], [429, /Trop de demandes/], [503, /n’a pas pu être modifié/]]) {
-    global.fetch = async () => Response.json({ message: 'sensitive upstream detail' }, { status, headers: session().headers });
+    global.fetch = async () => new Response('sensitive upstream detail', { status, headers: { 'content-type': 'text/plain', authorization: 'Bearer fixture-access', 'set-cookie': 'accessToken=untrusted; Path=/' } });
     const result = await resetPassword(request('/api/auth/reset-password', valid));
     assert.equal(result.status, status);
     assert.match((await result.json()).message, message);

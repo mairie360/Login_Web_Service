@@ -2,7 +2,7 @@
 
 [Documentation technique](technical.md) · [English](../en/module.md) · [README](../../README.md)
 
-Fournir le point d’entrée de connexion de Mairie360 et le parcours de changement de mot de passe obligatoire à la première connexion. Le service transforme les réponses de BFF User en cookies de session utilisables par les autres interfaces.
+Fournir le point d’entrée de connexion de Mairie360 et le parcours de changement de mot de passe obligatoire à la première connexion. Le service appelle directement l’API d’authentification, sans BFF, et transforme ses réponses en cookies de session utilisables par les autres interfaces.
 
 ## Public et utilité
 
@@ -34,19 +34,19 @@ Domaine fonctionnel: Identité et administration.
 
 ## Place dans Mairie360
 
-Dépôts associés: [BFF_user](https://github.com/mairie360/BFF_user).
+Dépôts associés : [Auth_API](https://github.com/mairie360/Auth_API).
 
-Ce dépôt contient l’interface navigateur et ses adaptateurs Next.js. Le BFF associé fournit les données métier et coordonne leurs sources.
+Ce dépôt contient l’interface navigateur et ses adaptateurs Next.js. L’API d’authentification connecte les agents et signe les jetons de session ; les données métier des autres modules sont servies par leur propre BFF et leur API.
 
 ## Données et état actuel
 
-Core fournit les opérations d’identité et de session. Les dépôts SQL du BFF lisent aussi les utilisateurs et rôles, et réalisent certaines mutations de mots de passe et de groupes. Le parcours de première connexion utilise PostgreSQL et Redis. Les données ne sont donc pas toutes accessibles exclusivement par HTTP.
+L’API d’authentification porte l’état de la connexion (mots de passe, seconds facteurs, passkeys, sessions, jetons à usage unique) dans PostgreSQL et Redis. Ce front ne conserve que des cookies.
 
 ## Périmètre et limites
 
 Les fonctions de supervision, sauvegarde, journaux applicatifs et politique système décrites dans les besoins d’administration ne sont pas garanties par ce contrat. Les accès SQL exigent un schéma compatible, notamment `group_members`; ne pas confondre ce nom avec `group_users` utilisé dans d’autres contrats.
 
-Le portail ne gère pas les utilisateurs ni les habilitations. Le proxy ne relaie que les routes de connexion, l’utilisateur courant, la création de passkey et les sondes (MAIR-700) : les routes d’administration de BFF User ne sont pas joignables par ce portail, seulement par la console d’administration.
+Le portail ne gère pas les utilisateurs ni les habilitations. Son proxy ne relaie que les sondes de l’API d’authentification : les routes de connexion passent par des handlers dédiés qui gardent les jetons dans des cookies HttpOnly, et ni l’utilisateur courant ni aucune route d’administration ne sont accessibles par ce portail.
 
 ## Pour développer ou exploiter ce module
 

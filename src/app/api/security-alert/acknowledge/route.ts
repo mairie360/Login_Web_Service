@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-import { bffUserOperations, bffUserUrl } from "../../../../lib/bff-user";
+import { authApiOperations, authApiUrl } from "../../../../lib/auth-api";
 import { rejectUnsafeAuthRequest } from "../../../../lib/auth-request";
-import { bffUnreachable, NO_STORE } from "../../../../lib/bff-refusal";
+import { upstreamUnreachable, NO_STORE } from "../../../../lib/auth-refusal";
 import { signedInHeaders } from "../../../../lib/passkey-registration";
 
 type AcknowledgeBody = { id?: unknown };
 
-/** MAIR-773 F9: « J'ai compris » / « C'était moi » marks the alert read, so the next sign-in no longer shows it. */
+/** F9: « J'ai compris » / « C'était moi » marks the alert read, so the next sign-in no longer shows it. */
 export async function POST(request: NextRequest) {
   const rejected = rejectUnsafeAuthRequest(request, true);
   if (rejected) return rejected;
@@ -21,7 +21,7 @@ export async function POST(request: NextRequest) {
   if ("refused" in session) return session.refused;
 
   try {
-    const upstreamResponse = await fetch(bffUserUrl(bffUserOperations.getPostUserMeSecurityAlertAlertIdAcknowledgeUrl(id)), {
+    const upstreamResponse = await fetch(authApiUrl(authApiOperations.getAcknowledgeMySecurityAlertUrl(id)), {
       method: "POST",
       headers: session.headers,
       cache: "no-store",
@@ -36,6 +36,6 @@ export async function POST(request: NextRequest) {
     }
     return NextResponse.json({ message: "Le service de connexion est indisponible. Veuillez réessayer." }, { status: 502, headers: NO_STORE });
   } catch (error) {
-    return bffUnreachable(error);
+    return upstreamUnreachable(error);
   }
 }

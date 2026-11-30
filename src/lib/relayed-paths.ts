@@ -1,18 +1,15 @@
 import contract from '../../contracts/openapi.json';
 
-/** The four probes and current-user reads every other front relies on, relayed as they are. */
-const RELAYED_EXACT = ['/me', '/session/me', '/health', '/check_apis'];
-
 /**
- * MAIR-700: the only BFF User routes this front relays. The sign-in, recovery and two-factor routes of the Login
- * screens (`/auth/*`, the retired `/auth/keycloak` excepted), the current user (`/me`, `/session/me`, read by
- * Projects and Settings through this relay), the passkey creation of the Login screen and the probes. Everything
- * else of the contract, `/admin/*` above all, answers 404 here: the administration routes are reached through the
- * administration console only.
+ * The only routes of the authentication API the catch-all relays as they are: its probes. Every route that opens,
+ * renews or ends a session answers the tokens in a header or a body, so the browser never reaches it directly: it
+ * goes through the `src/app/api/` handlers, which keep the tokens in HttpOnly cookies. Everything else of the
+ * contract answers 404 here.
  */
+const RELAYED_EXACT = ['/health', '/ready'];
+
 export function isRelayedPath(template: string) {
-  if (template === '/auth/keycloak') return false;
-  return template.startsWith('/auth/') || template === '/user/me/passkeys' || template === '/user/me/passkeys/options' || RELAYED_EXACT.includes(template);
+  return RELAYED_EXACT.includes(template);
 }
 
 /** The published paths the catch-all relays: the contract filtered by `isRelayedPath`. */

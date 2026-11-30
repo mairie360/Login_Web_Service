@@ -1,9 +1,9 @@
 import { expect, test } from '@playwright/test';
 
-// Critical journeys of the Login front (MAIR-603), on the real stack of docker-compose-e2e.yml
-// (BFF User, Core API, seeded database): a returning agent signs in and is sent to the requested
-// front, a first sign-in asks for a new password, wrong credentials and a sign-in posted from
-// another site are refused. The texts asserted are the French ones displayed on screen.
+// Critical journeys of the Login front, on the real stack of docker-compose-e2e.yml (authentication
+// API, seeded database): a returning agent signs in and is sent to the requested front, the session is
+// renewed then closed, a first sign-in asks for a new password, wrong credentials and a sign-in posted
+// from another site are refused. The texts asserted are the French ones displayed on screen.
 
 // Seeded users of init-test.sql, both with the template password of the Database repository.
 const PASSWORD = 'password_template';
@@ -74,21 +74,56 @@ test('a sign-in posted from another site is refused', async ({ request }) => {
   expect(response.headers()['set-cookie'] ?? '').not.toMatch(/accessToken=/);
 });
 
-// MAIR-700: the relay of Login only accepts its allow-list; the administration routes are not reachable through it.
-test('the admin routes are not relayed by Login, even with a session, while the current user still is', async ({ page, request }) => {
+// MAIR-1238: the front calls the authentication API directly. The session it opens is the shared one: the
+// refresh cookie renews it at the API (a new pair of cookies), and the logout ends it there for good.
+test('MAIR-1238 the session opened without a BFF is renewed, then closed at the authentication API', async ({ page, request, baseURL }) => {
+  const response = await signIn(page, RETURNING_AGENT, PASSWORD);
+  expect(response.status()).toBe(200);
+  const cookies = (await response.headersArray()).filter((header) => header.name.toLowerCase() === 'set-cookie').map((header) => header.value);
+  const cookie = (name: string) => new RegExp(`^${name}=([^;]+)`).exec(cookies.find((value) => value.startsWith(`${name}=`)) ?? '')?.[1];
+  const access = cookie('accessToken');
+  const refresh = cookie('refreshToken');
+  expect(access).toBeTruthy();
+  expect(refresh).toBeTruthy();
+  // The tokens never reach the page: the sign-in answer only says it succeeded.
+  expect(JSON.stringify(await response.json())).not.toContain(refresh!);
+
+  const owner = { Origin: new URL(baseURL!).origin, 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json' };
+  const renewed = await request.post('/api/auth/refresh', { headers: { ...owner, Cookie: `refreshToken=${refresh}` }, data: {}, maxRedirects: 0 });
+  expect(renewed.status()).toBe(200);
+  const renewedCookies = renewed.headersArray().filter((header) => header.name.toLowerCase() === 'set-cookie').map((header) => header.value);
+  const rotated = /^refreshToken=([^;]+)/.exec(renewedCookies.find((value) => value.startsWith('refreshToken=')) ?? '')?.[1];
+  const renewedAccess = /^accessToken=([^;]+)/.exec(renewedCookies.find((value) => value.startsWith('accessToken=')) ?? '')?.[1];
+  expect(rotated).toBeTruthy();
+  expect(rotated).not.toBe(refresh);
+  expect(renewedAccess).toBeTruthy();
+
+  const closed = await request.post('/api/auth/logout', { headers: { ...owner, Cookie: `accessToken=${renewedAccess}; refreshToken=${rotated}` }, data: {}, maxRedirects: 0 });
+  expect(closed.status()).toBe(200);
+  expect((await closed.json()).session_revoked).toBe(true);
+
+  // The session is closed at the API: its refresh token no longer renews anything.
+  const afterLogout = await request.post('/api/auth/refresh', { headers: { ...owner, Cookie: `refreshToken=${rotated}` }, data: {}, maxRedirects: 0 });
+  expect(afterLogout.status()).toBe(401);
+});
+
+// The relay of Login only serves the probes of the authentication API: no route that hands out tokens, and
+// none of the business routes the former BFF relayed.
+test('MAIR-1238 the relay serves the probes only, even with a session', async ({ page, request }) => {
   const response = await signIn(page, RETURNING_AGENT, PASSWORD);
   expect(response.status()).toBe(200);
   // The token Login issued, sent explicitly: the check does not depend on the browser cookie jar.
   const token = /accessToken=([^;]+)/.exec((await response.headerValue('set-cookie')) ?? '')?.[1];
   expect(token).toBeTruthy();
 
-  for (const route of ['/admin/roles', '/admin/users', '/admin/sessions']) {
+  for (const route of ['/me', '/session/me', '/admin/roles', '/admin/users', '/auth/login', '/api/v1/auth/jwks', '/api/v1/sessions/refresh']) {
     const withSession = await request.get(route, { headers: { Cookie: `accessToken=${token}`, Accept: 'application/json' }, maxRedirects: 0 });
-    expect(withSession.status()).toBe(404);
+    expect(withSession.status(), route).toBe(404);
     const anonymous = await request.get(route, { headers: { Accept: 'application/json' }, maxRedirects: 0 });
-    expect(anonymous.status()).toBe(404);
+    expect(anonymous.status(), route).toBe(404);
   }
-  // The other fronts read the current user through this relay: /me keeps working.
-  const me = await request.get('/me', { headers: { Cookie: `accessToken=${token}`, Accept: 'application/json' }, maxRedirects: 0 });
-  expect(me.status()).toBe(200);
+  for (const probe of ['/health', '/ready']) {
+    const answered = await request.get(probe, { maxRedirects: 0 });
+    expect(answered.status(), probe).toBe(200);
+  }
 });

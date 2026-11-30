@@ -122,7 +122,7 @@ describe('MAIR-811 F8 passkey offer after a password sign-in', () => {
     expect(screen.getByRole('heading', { name: 'Connectez-vous plus vite avec une passkey' })).toBeTruthy();
   });
 
-  it('a name the BFF refuses keeps the screen with its message', async () => {
+  it('a name the API refuses keeps the screen with its message', async () => {
     routes['/api/passkeys/name'] = () => reply(502, { message: 'Le service de connexion est indisponible. Veuillez réessayer.' });
     const onDone = vi.fn();
     render(<PasskeyOffer onDone={onDone} />);

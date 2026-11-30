@@ -9,7 +9,7 @@ export type EnrolmentAlert = { title: string; description?: string };
 export type AuthenticatorSetupProps = {
   /** « ÉTAPE 1 SUR 2 »: only when the backup codes follow. */
   showSteps: boolean;
-  /** The secret and the otpauth:// URI, `null` while Core prepares them or when it could not. */
+  /** The secret and the otpauth:// URI, `null` while the API prepares them or when it could not. */
   enrolment: AuthenticatorEnrolment | null;
   isStarting: boolean;
   code: string;

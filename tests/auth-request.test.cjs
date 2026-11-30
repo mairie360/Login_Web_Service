@@ -6,9 +6,8 @@ const login = requireTs('src/app/api/auth/login/route.ts');
 const change = requireTs('src/app/api/auth/force-change-password/route.ts');
 const changeAlias = requireTs('src/app/api/auth/force_change_password/route.ts');
 const logout = requireTs('src/app/api/auth/logout/route.ts');
-const { proxyBffRequest } = requireTs('src/lib/bff-proxy.ts');
 const realFetch = global.fetch;
-const previous = Object.fromEntries(['BFF_USER_API_URL', 'LOGIN_FRONT_URL', 'NODE_ENV', 'COOKIE_DOMAIN'].map(key => [key, process.env[key]]));
+const previous = Object.fromEntries(['AUTH_API_URL', 'LOGIN_FRONT_URL', 'NODE_ENV', 'COOKIE_DOMAIN'].map(key => [key, process.env[key]]));
 afterEach(() => {
   global.fetch = realFetch;
   for (const [key, value] of Object.entries(previous)) value === undefined ? delete process.env[key] : process.env[key] = value;
@@ -24,12 +23,11 @@ const routes = [
   ['password change', req => change.POST(req), true],
   ['password change alias', req => changeAlias.POST(req), true],
   ['session logout', req => logout.POST(req), true],
-  ...['login', 'force_change_password', 'forgot_password', 'reset_password', 'logout'].map(path => ['contract proxy ' + path, req => proxyBffRequest(req, { params: Promise.resolve({ path: ['auth', path] }) }), true]),
 ];
 
 for (const [name, handle, json] of routes) {
-  test(name + ' refuses missing, foreign and same-site browser metadata before any BFF call or cookie change', async () => {
-    process.env.BFF_USER_API_URL = 'https://bff.example.test';
+  test(name + ' refuses missing, foreign and same-site browser metadata before any API call or cookie change', async () => {
+    process.env.AUTH_API_URL = 'https://auth.example.test';
     delete process.env.LOGIN_FRONT_URL;
     let calls = 0;
     global.fetch = async () => { calls++; throw new Error('unexpected call'); };
@@ -47,8 +45,8 @@ for (const [name, handle, json] of routes) {
     }
     assert.equal(calls, 0);
   });
-  if (json) test(name + ' refuses simple form media types before any BFF call', async () => {
-    process.env.BFF_USER_API_URL = 'https://bff.example.test';
+  if (json) test(name + ' refuses simple form media types before any API call', async () => {
+    process.env.AUTH_API_URL = 'https://auth.example.test';
     delete process.env.LOGIN_FRONT_URL;
     global.fetch = async () => { throw new Error('unexpected call'); };
     process.env.LOGIN_FRONT_URL = 'https://login.example.test';
@@ -62,7 +60,7 @@ for (const [name, handle, json] of routes) {
 
 test('same-origin JSON login still creates the existing shared session and accepts a JSON charset', async () => {
   delete process.env.LOGIN_FRONT_URL;
-  process.env.BFF_USER_API_URL = 'https://bff.example.test';
+  process.env.AUTH_API_URL = 'https://auth.example.test';
   process.env.NODE_ENV = 'test';
   let received;
   global.fetch = async (url, init) => { received = { url, init }; return Response.json({ refresh_token: 'fixture-refresh' }, { headers: { authorization: 'Bearer fixture-access' } }); };
@@ -71,13 +69,13 @@ test('same-origin JSON login still creates the existing shared session and accep
   assert.deepEqual(await response.json(), { success: true });
   assert.equal(response.cookies.get('accessToken').value, 'fixture-access');
   assert.equal(response.cookies.get('refreshToken').value, 'fixture-refresh');
-  assert.equal(received.url, 'https://bff.example.test/auth/login');
+  assert.equal(received.url, 'https://auth.example.test/api/v1/auth/login');
   assert.equal(received.init.headers['sec-fetch-site'], undefined);
 });
 
 test('the configured public Login origin is authoritative when the ingress URL differs', async () => {
   process.env.LOGIN_FRONT_URL = 'https://login.public.example/';
-  process.env.BFF_USER_API_URL = 'https://bff.example.test';
+  process.env.AUTH_API_URL = 'https://auth.example.test';
   process.env.NODE_ENV = 'test';
   let calls = 0;
   global.fetch = async () => { calls++; return Response.json({ token: 'fixture-first-connection' }, { status: 412 }); };

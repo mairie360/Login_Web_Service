@@ -1,21 +1,21 @@
-import type { PasskeySetupView } from '@mairie360/bff-user-openapi/model';
+import type { PasskeySetupView } from '@mairie360/auth-api-openapi/model';
 import { NextRequest, NextResponse } from "next/server";
-import { bffUserOperations, bffUserUrl, configuredBffUrl } from "../../../../../lib/bff-user";
+import { authApiOperations, authApiUrl, configuredAuthApiUrl } from "../../../../../lib/auth-api";
 import { trustedClientIpHeaders } from "../../../../../lib/trusted-client-ip";
 import { rejectUnsafeAuthRequest } from "../../../../../lib/auth-request";
 import { setAuthSessionCookies } from "../../../../../lib/auth-session";
-import { readBffCookieSession } from "../../../../../lib/bff-session-cookies";
+import { readAuthApiSession } from "../../../../../lib/auth-api-session";
 import { clearTwoFactorSetupToken, TWO_FACTOR_SETUP_TOKEN_COOKIE } from "../../../../../lib/two-factor-token";
-import { bffFailure, bffUnreachable, NO_STORE, refusalPath, tooManyAttempts } from "../../../../../lib/bff-refusal";
+import { upstreamFailure, upstreamUnreachable, NO_STORE, refusalReason, tooManyAttempts } from "../../../../../lib/auth-refusal";
 import { enrolmentOver } from "../../../../../lib/enrolment-over";
 
 type SetupBody = { label?: unknown; credential?: unknown };
 
-// PasskeySetupView (bff-user-openapi): the name is 1 to 100 characters.
+// PasskeySetupView (auth-api-openapi): the name is 1 to 100 characters.
 const LABEL_MAX_LENGTH = 100;
 
 /**
- * Finishes the creation of a passkey during the mandatory enrolment: the browser answer and the name go to BFF User with
+ * Finishes the creation of a passkey during the mandatory enrolment: the browser answer and the name go to the authentication API with
  * the enrolment token of the cookie. The session opens like a sign-in; a passkey comes with no backup codes.
  */
 export async function POST(request: NextRequest) {
@@ -43,7 +43,7 @@ export async function POST(request: NextRequest) {
   const token = request.cookies.get(TWO_FACTOR_SETUP_TOKEN_COOKIE)?.value ?? "";
   if (!token) return enrolmentOver();
 
-  if (!configuredBffUrl()) {
+  if (!configuredAuthApiUrl()) {
     return NextResponse.json({ message: "Le service de connexion n’est pas configuré." }, { status: 503, headers: NO_STORE });
   }
 
@@ -53,7 +53,7 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const upstreamResponse = await fetch(bffUserUrl(bffUserOperations.getPostAuthPasskeySetupUrl()), {
+    const upstreamResponse = await fetch(authApiUrl(authApiOperations.getPasskeySetupUrl()), {
       method: "POST",
       headers: { Accept: "application/json", "Content-Type": "application/json", ...trustedClientIpHeaders(request) },
       body: JSON.stringify({ token, label, credential: body.credential as PasskeySetupView["credential"] } satisfies PasskeySetupView),
@@ -62,9 +62,9 @@ export async function POST(request: NextRequest) {
     });
 
     if (upstreamResponse.status === 401) {
-      return (await refusalPath(upstreamResponse)) === "body.token"
+      return (await refusalReason(upstreamResponse)) === "token"
         ? enrolmentOver()
-        : bffFailure(401, "La connexion a échoué. Veuillez réessayer.");
+        : upstreamFailure(401, "La connexion a échoué. Veuillez réessayer.");
     }
     // The browser answer was refused (wrong challenge, replayed, malformed): the agent can try again.
     if (upstreamResponse.status === 400) {
@@ -77,20 +77,20 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ message: "Votre mairie n’accepte pas les passkeys.", reason: "not-accepted" }, { status: 403, headers: NO_STORE });
     }
     if (upstreamResponse.status === 429) return tooManyAttempts(upstreamResponse);
-    if (!upstreamResponse.ok) return bffFailure(upstreamResponse.status, "La création de la passkey a échoué. Veuillez réessayer.");
+    if (!upstreamResponse.ok) return upstreamFailure(upstreamResponse.status, "La création de la passkey a échoué. Veuillez réessayer.");
 
-    const cookieSession = readBffCookieSession(upstreamResponse);
-    if (!cookieSession?.accessToken || !cookieSession.refreshToken) {
+    const session = readAuthApiSession(upstreamResponse, await upstreamResponse.json().catch(() => null));
+    if (!session) {
       return NextResponse.json({ message: "Le service de connexion a renvoyé une réponse invalide." }, { status: 502, headers: NO_STORE });
     }
 
     const response = NextResponse.json({ success: true }, { headers: NO_STORE });
-    if (!setAuthSessionCookies(response, cookieSession.accessToken, cookieSession.refreshToken, cookieSession.maxAge)) {
+    if (!setAuthSessionCookies(response, session.accessToken, session.refreshToken)) {
       return NextResponse.json({ message: "Le service de connexion a renvoyé une session expirée." }, { status: 502, headers: NO_STORE });
     }
     clearTwoFactorSetupToken(response);
     return response;
   } catch (error) {
-    return bffUnreachable(error);
+    return upstreamUnreachable(error);
   }
 }

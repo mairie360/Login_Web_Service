@@ -1,6 +1,6 @@
 import type { NextResponse } from "next/server";
 
-/** Login token of the second step: lives as long as Core keeps it (five minutes), readable by the auth routes only. */
+/** Login token of the second step: lives as long as the API keeps it (five minutes), readable by the auth routes only. */
 export const TWO_FACTOR_TOKEN_COOKIE = "twoFactorToken";
 export const TWO_FACTOR_TOKEN_MAX_AGE = 5 * 60;
 

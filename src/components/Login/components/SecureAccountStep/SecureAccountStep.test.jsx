@@ -201,7 +201,7 @@ describe('SecureAccountStep (F7)', () => {
       expect(new Uint8Array(publicKey.user.id)).toEqual(new Uint8Array([4, 5, 6]));
     });
 
-    it('cancelling the browser window leaves the name screen with no error and nothing sent to the BFF', async () => {
+    it('cancelling the browser window leaves the name screen with no error and nothing sent to the API', async () => {
       const create = vi.fn(() => Promise.reject(new DOMException('cancelled', 'NotAllowedError')));
       withWebAuthn(create);
       const fetchMock = route({ '/api/auth/passkey/setup/options': () => reply(200, OPTIONS) });

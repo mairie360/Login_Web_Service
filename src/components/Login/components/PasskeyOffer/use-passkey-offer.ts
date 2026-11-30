@@ -59,7 +59,7 @@ async function renamePasskey(id: number, label: string) {
 /**
  * MAIR-811 F8: after a password sign-in, propose a passkey. The browser that can create one silently (conditional creation,
  * after a saved password) does it first; otherwise, or when it declines, the agent chooses « Créer une passkey », « Plus tard »
- * or « Ne plus me le proposer sur cet appareil ». A created passkey is then named (the manager Core recognised, editable).
+ * or « Ne plus me le proposer sur cet appareil ». A created passkey is then named (the manager the API recognised, editable).
  */
 export function usePasskeyOffer(onDone: () => void) {
   const [stage, setStage] = useState<PasskeyOfferStage>("automatic");
@@ -88,7 +88,7 @@ export function usePasskeyOffer(onDone: () => void) {
         const created = await createPasskey("conditional", controller.signal);
         if (!active) return;
         if (created && "stored" in created && created.stored) {
-          // Named after its manager when Core recognised it; the provisional name stays otherwise.
+          // Named after its manager when the API recognised it; the provisional name stays otherwise.
           if (created.stored.provider) await renamePasskey(created.stored.id, created.stored.provider).catch(() => null);
           if (active) onDoneRef.current();
           return;

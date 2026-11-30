@@ -1,6 +1,6 @@
 import { isWebAuthnSupported } from "../PasskeySignIn";
 
-/** What the password sign-ins answer about passkeys (`passkey_offer` of BFF User, MAIR-811). */
+/** What the password sign-ins answer about passkeys (`passkey_offer` of the authentication API). */
 export type PasskeyOfferFlags = { allowed: boolean; registered: boolean };
 
 /** « Ne plus me le proposer sur cet appareil »: remembered on this browser only, never on the account. */

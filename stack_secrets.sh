@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 
-# Sourced by every *_test.sh of this front (MAIR-680), same as BFF_user's stack_secrets.sh.
+# Sourced by every *_test.sh of this front.
 #
-# Only Core_API signs session JWTs: Core gets the run's Ed25519 key pair (JWT_PRIVATE_KEY +
-# JWT_PUBLIC_KEY), BFF User only the public key and no JWT_SECRET, so the stack refuses every HS256
-# token. Each run gets a fresh key pair (an exported JWT_PRIVATE_KEY + JWT_PUBLIC_KEY pair wins), and
-# the accessToken cookie of the runners is signed here exactly like Core signs it (EdDSA, `kid` =
+# Only the authentication API signs session JWTs: it gets the run's Ed25519 key pair (JWT_PRIVATE_KEY +
+# JWT_PUBLIC_KEY) and no JWT_SECRET, so the stack refuses every HS256 token.
+# Each run gets a fresh key pair (an exported JWT_PRIVATE_KEY + JWT_PUBLIC_KEY pair wins), and
+# the accessToken cookie of the runners is signed here exactly like the API signs it (EdDSA, `kid` =
 # RFC 7638 thumbprint of the public key, claims { sub, role, exp, iss, aud }). Nothing is committed:
 # the repo is public, so a committed key or token would be valid anywhere it was reused.
 #
-# Exports JWT_PRIVATE_KEY (for the core-api service only), JWT_PUBLIC_KEY and ACCESS_TOKEN (`sub=2`,
+# Exports JWT_PRIVATE_KEY (for the auth-api service only), JWT_PUBLIC_KEY and ACCESS_TOKEN (`sub=2`,
 # the user init-test.sql gives the Admin role, valid 4 hours), and defines sign_jwt. Needs openssl 3.
 
 if [ -z "${JWT_PRIVATE_KEY:-}" ] || [ -z "${JWT_PUBLIC_KEY:-}" ]; then

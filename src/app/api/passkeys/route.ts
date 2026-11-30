@@ -1,14 +1,14 @@
-import type { PasskeyRegisterView } from '@mairie360/bff-user-openapi/model';
+import type { PasskeyRegisterView } from '@mairie360/auth-api-openapi/model';
 import { NextRequest, NextResponse } from "next/server";
-import { bffUserOperations, bffUserUrl } from "../../../lib/bff-user";
+import { authApiOperations, authApiUrl } from "../../../lib/auth-api";
 import { rejectUnsafeAuthRequest } from "../../../lib/auth-request";
-import { bffUnreachable, NO_STORE, tooManyAttempts } from "../../../lib/bff-refusal";
+import { upstreamUnreachable, NO_STORE, tooManyAttempts } from "../../../lib/auth-refusal";
 import { PASSKEY_LABEL_MAX_LENGTH, passkeyRefusal, signedInHeaders } from "../../../lib/passkey-registration";
 
 type RegisterBody = { label?: unknown; credential?: unknown };
 
 /**
- * MAIR-811 F8, step 2: the browser answer goes to BFF User with a provisional name. The answer gives the id of the passkey
+ * F8, step 2: the browser answer goes to the authentication API with a provisional name. The answer gives the id of the passkey
  * and the name of its manager (`provider`), which the « Passkey enregistrée » screen proposes as its name.
  */
 export async function POST(request: NextRequest) {
@@ -28,7 +28,7 @@ export async function POST(request: NextRequest) {
   if ("refused" in session) return session.refused;
 
   try {
-    const upstreamResponse = await fetch(bffUserUrl(bffUserOperations.getPostUserMePasskeysUrl()), {
+    const upstreamResponse = await fetch(authApiUrl(authApiOperations.getRegisterPasskeyUrl()), {
       method: "POST",
       headers: session.headers,
       body: JSON.stringify({ label, credential: body.credential as PasskeyRegisterView["credential"] } satisfies PasskeyRegisterView),
@@ -48,6 +48,6 @@ export async function POST(request: NextRequest) {
     const provider = typeof stored.provider === "string" && stored.provider.trim() ? stored.provider.trim() : null;
     return NextResponse.json({ id: stored.id, label: stored.label, provider }, { status: 201, headers: NO_STORE });
   } catch (error) {
-    return bffUnreachable(error);
+    return upstreamUnreachable(error);
   }
 }

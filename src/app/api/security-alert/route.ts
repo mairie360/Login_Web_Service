@@ -1,12 +1,12 @@
-import type { SecurityAlert } from '@mairie360/bff-user-openapi/model';
+import type { SecurityAlert } from '@mairie360/auth-api-openapi/model';
 import { NextRequest, NextResponse } from "next/server";
-import { bffUserOperations, bffUserUrl } from "../../../lib/bff-user";
+import { authApiOperations, authApiUrl } from "../../../lib/auth-api";
 import { rejectUnsafeAuthRequest } from "../../../lib/auth-request";
-import { NO_STORE } from "../../../lib/bff-refusal";
+import { NO_STORE } from "../../../lib/auth-refusal";
 import { signedInHeaders } from "../../../lib/passkey-registration";
 
 /**
- * MAIR-773 F9: right after a sign-in, the latest use of the agent's session from another device that the agent has not
+ * F9: right after a sign-in, the latest use of the agent's session from another device that the agent has not
  * read yet. `{ alert: null }` when there is none, and on any failure: the alert never blocks the sign-in.
  */
 export async function GET(request: NextRequest) {
@@ -16,7 +16,7 @@ export async function GET(request: NextRequest) {
   if ("refused" in session) return NextResponse.json({ alert: null }, { headers: NO_STORE });
 
   try {
-    const upstreamResponse = await fetch(bffUserUrl(bffUserOperations.getGetUserMeSecurityAlertUrl()), {
+    const upstreamResponse = await fetch(authApiUrl(authApiOperations.getGetMySecurityAlertUrl()), {
       method: "GET",
       headers: session.headers,
       cache: "no-store",
@@ -31,7 +31,7 @@ export async function GET(request: NextRequest) {
       alert: { id: alert.id, level: alert.level, ipAddress: alert.ip_address, deviceInfo: alert.device_info, createdAt: alert.created_at },
     }, { headers: NO_STORE });
   } catch {
-    // Unreachable BFF: the sign-in goes on without the screen.
+    // Unreachable API: the sign-in goes on without the screen.
     return NextResponse.json({ alert: null }, { headers: NO_STORE });
   }
 }

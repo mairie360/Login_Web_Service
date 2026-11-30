@@ -4,16 +4,16 @@ import { check, sleep, group } from 'k6';
 // ---------------------------------------------------------------------------
 // k6 load test of the Login front (Login_Web_Service).
 // Two scenarios run side by side against the routes the Next.js server really serves:
-//   * `reads`: the sign-in page, /health, then the session reads /me and /session/me relayed by
-//     the same-origin proxy to BFF User, with the accessToken cookie a browser would hold;
-//   * `writes` (MAIR-516): the browser sign-in flow, POST /api/auth/login (BFF User -> Core API,
-//     argon2id verification, session creation) followed by POST /api/auth/logout, with the cookies
+//   * `reads`: the sign-in page, then the probes /health and /ready relayed by the same-origin
+//     proxy to the authentication API, with the accessToken cookie a browser would hold;
+//   * `writes`: the browser sign-in flow, POST /api/auth/login (authentication API: argon2id
+//     verification, session creation) followed by POST /api/auth/logout, with the cookies
 //     the front issued, so the write path is measured and a 401/412/redirect fails the run.
 // ---------------------------------------------------------------------------
 
 const BASE_URL = __ENV.BASE_URL || 'http://localhost:5000';
-// Session of the user of init-test.sql (sub=2): an EdDSA JWT signed like Core by stack_secrets.sh with
-// the run's key (MAIR-680). k6 cannot sign Ed25519, so the token is passed in.
+// Session of the user of init-test.sql (sub=2): an EdDSA JWT signed like the authentication API by
+// stack_secrets.sh with the run's key. k6 cannot sign Ed25519, so the token is passed in.
 const ACCESS_TOKEN = __ENV.ACCESS_TOKEN;
 const USER_EMAIL = __ENV.PERF_USER_EMAIL || 'perf-tester@mairie360.fr';
 // Clear text of the argon2id template hash seeded by init-test.sql (Database repository).
@@ -28,17 +28,17 @@ const STAGES = [
 export const options = {
   scenarios: {
     reads: { executor: 'ramping-vus', startVUs: 0, stages: STAGES, exec: 'reads', gracefulRampDown: '5s' },
-    // Few VUs on purpose: every iteration hashes a password on Core API and opens a session.
+    // Few VUs on purpose: every iteration hashes a password on the API and opens a session.
     writes: { executor: 'constant-vus', vus: 3, duration: '1m40s', exec: 'writes' },
   },
   thresholds: {
     http_req_failed: ['rate<0.01'], // < 1% of HTTP errors
     checks: ['rate>0.99'], // a redirect (307) is not an HTTP error: the checks catch it
     'http_req_duration{endpoint:page}': ['p(95)<800'], // Next.js page render
-    'http_req_duration{endpoint:health}': ['p(95)<150'], // same-origin proxy -> BFF /health
-    'http_req_duration{endpoint:user}': ['p(95)<500'], // proxy + BFF aggregation + upstream
+    'http_req_duration{endpoint:health}': ['p(95)<150'], // same-origin proxy -> API /health
+    'http_req_duration{endpoint:ready}': ['p(95)<500'], // proxy + API readiness (Postgres and Redis round trips)
     'http_req_duration{endpoint:login}': ['p(95)<1500'], // argon2id verification + session creation
-    'http_req_duration{endpoint:logout}': ['p(95)<800'], // session revocation through BFF User
+    'http_req_duration{endpoint:logout}': ['p(95)<800'], // session ended at the authentication API
   },
 };
 
@@ -64,7 +64,6 @@ export function reads(data) {
   // redirects: 0 : a redirect (e.g. to the Login page when the cookie is refused)
   // must fail the check instead of being followed outside the stack.
   const pageParams = { headers: cookie, redirects: 0, tags: { endpoint: 'page' } };
-  const dataParams = { headers: { ...cookie, Accept: 'application/json' }, redirects: 0, tags: { endpoint: 'user' } };
 
   group('pages', () => {
     const home = http.get(`${BASE_URL}/`, pageParams);
@@ -81,12 +80,9 @@ export function reads(data) {
     check(res, { 'health 200': (r) => r.status === 200 });
   });
 
-  group('user reads', () => {
-    const me = http.get(`${BASE_URL}/me`, dataParams);
-    check(me, { '/me 200': (r) => r.status === 200 });
-
-    const sessionMe = http.get(`${BASE_URL}/session/me`, dataParams);
-    check(sessionMe, { '/session/me 200': (r) => r.status === 200 });
+  group('readiness', () => {
+    const ready = http.get(`${BASE_URL}/ready`, { headers: cookie, redirects: 0, tags: { endpoint: 'ready' } });
+    check(ready, { '/ready 200': (r) => r.status === 200 });
   });
 
   sleep(1);
