@@ -392,6 +392,19 @@ describe('catch-all proxy → the probes of the authentication API only', () => 
     assert.equal(api.requests.length, 0);
   });
 
+  test('MAIR-1267 Login no longer renews nor ends a session: its former owner routes answer 404 without reaching the API', async () => {
+    for (const pathname of ['/api/auth/refresh', '/api/auth/logout']) {
+      const result = await catchAll.POST(new NextRequest(`http://localhost:5000${pathname}`, {
+        method: 'POST',
+        headers: { Origin: 'http://localhost:5000', 'Sec-Fetch-Site': 'same-origin', cookie: 'accessToken=session-token; refreshToken=refresh-token', 'Content-Type': 'application/json' },
+        body: '{}',
+      }), context(pathname));
+      assert.equal(result.status, 404, pathname);
+      assert.equal(result.headers.get('set-cookie'), null);
+    }
+    assert.equal(api.requests.length, 0);
+  });
+
   test('paths absent from the contract or with dot segments never reach the API', async () => {
     for (const pathname of ['/unknown', '/auth/login', '/me', '/session/me', '/check_apis', '/admin/users', '/api/v1/user/me/', '/api/v1/auth/login/extra']) {
       const result = await catchAll.GET(new NextRequest(`http://localhost:5000${pathname}`), context(pathname));

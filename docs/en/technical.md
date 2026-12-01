@@ -154,8 +154,8 @@ The browser never reaches these operations directly, except the two probes. Ever
 
 ## Session, permissions and errors
 
-The sign-in page has no logout screen and no session resume (MAIR-900): `POST /api/auth/logout` and
-`POST /api/auth/refresh` remain only as server handlers owned by Login for the other fronts.
+The sign-in page has no logout screen and no session resume (MAIR-900), and no longer serves
+`POST /api/auth/logout` nor `POST /api/auth/refresh`: the single front renews and ends its session through its BFF.
 No route handler, proxy, cookie policy or published contract is changed.
 
 The real consumer HTTP tests load `Login.tsx` and `Logout.tsx` through the TSX
@@ -170,7 +170,7 @@ Browser authentication mutations require `Sec-Fetch-Site: same-origin`; a suppli
 
 The `accessToken` cookie is HttpOnly, SameSite strict, scoped to `/` and Secure in production. Its lifetime never exceeds the JWT `exp` or 24 hours; opaque or malformed access tokens receive a one-hour fallback, and expired JWTs are rejected. The sign-in handlers read the session the authentication API hands over (`src/lib/auth-api-session.ts`): the access JWT of the `Authorization: Bearer` response header and the `refresh_token` of the body, then apply the frontend's own shared domain and cookie scopes. A missing or malformed header or token opens no session (502), and cookies set by the upstream are never adopted nor forwarded.
 
-The refresh token is kept in a separate HttpOnly, SameSite strict `refreshToken` cookie scoped to `/api` on the same configured domain. `POST /api/auth/refresh` renews the session at the authentication API (`POST /api/v1/sessions/refresh`, which rotates the refresh token) and `POST /api/auth/logout` ends it there (`POST /api/v1/auth/logout`, the refresh token alone) before expiring both cookies. The test stacks run the authentication API and the database on the moving tag of the stage under test, `${UPSTREAM_TAG:-dev}`.
+The refresh token is kept in a separate HttpOnly, SameSite strict `refreshToken` cookie scoped to `/api` on the same configured domain. The single front renews and ends the session through its BFF; Login does neither. The test stacks run the authentication API and the database on the moving tag of the stage under test, `${UPSTREAM_TAG:-dev}`.
 
 The generic proxy returns 400 for an invalid path, 404 for a path outside its allow-list, 405 for a disallowed method and 502 when the API is unreachable or times out. The responses of the probes are preserved.
 
@@ -245,11 +245,9 @@ For a 401 after navigating between modules, check the `accessToken` cookie, its 
 Historical supplements: [BFF.md](../../BFF.md), [BACKEND.md](../../BACKEND.md). Proposed requirements must remain distinct from implemented behavior.
 
 
-### Shared session owner
+### Shared session
 
-Login owns POST /api/auth/refresh and POST /api/auth/logout through the server entry of lib-components, configured with `authApiUrl` (`src/lib/server-session.ts`): the renewal calls `POST /api/v1/sessions/refresh` and the logout `POST /api/v1/auth/logout` of the authentication API. The configured eight frontend origins may delegate renewal using the existing HttpOnly refresh cookie. One Login process coordinates concurrent rotations and a short handover; cross-process coordination during a rolling update or scaling is not certified.
-
-The owner handler reports `session_revoked: true` when the API ended the session (`204`), and `false` when no refresh cookie was left to end one: the cookies are cleared in both cases.
+Login only opens the shared session. It serves neither a renewal nor a sign-out: the single business front (`Mairie360_Web_Service`) owns the session cookies and renews and ends the session through its own BFF, which relays the authentication API (`POST /api/v1/sessions/refresh`, `POST /api/v1/auth/logout`). `POST /api/auth/refresh` and `POST /api/auth/logout` answer the relay's 404 here, without reaching the API.
 
 ## Legal pages (MAIR-292)
 

@@ -5,7 +5,6 @@ const { requireTs } = require('./support/load-ts.cjs');
 const login = requireTs('src/app/api/auth/login/route.ts');
 const change = requireTs('src/app/api/auth/force-change-password/route.ts');
 const changeAlias = requireTs('src/app/api/auth/force_change_password/route.ts');
-const logout = requireTs('src/app/api/auth/logout/route.ts');
 const realFetch = global.fetch;
 const previous = Object.fromEntries(['AUTH_API_URL', 'LOGIN_FRONT_URL', 'NODE_ENV', 'COOKIE_DOMAIN'].map(key => [key, process.env[key]]));
 afterEach(() => {
@@ -22,7 +21,6 @@ const routes = [
   ['login', req => login.POST(req), true],
   ['password change', req => change.POST(req), true],
   ['password change alias', req => changeAlias.POST(req), true],
-  ['session logout', req => logout.POST(req), true],
 ];
 
 for (const [name, handle, json] of routes) {
