@@ -74,9 +74,9 @@ test('a sign-in posted from another site is refused', async ({ request }) => {
   expect(response.headers()['set-cookie'] ?? '').not.toMatch(/accessToken=/);
 });
 
-// MAIR-1238: the front calls the authentication API directly. The session it opens is the shared one: the
-// refresh cookie renews it at the API (a new pair of cookies), and the logout ends it there for good.
-test('MAIR-1238 the session opened without a BFF is renewed, then closed at the authentication API', async ({ page, request, baseURL }) => {
+// MAIR-1238 / MAIR-1267: the front calls the authentication API directly and only opens the shared session. The
+// single front renews and ends it through its own BFF: Login serves neither a renewal nor a sign-out any more.
+test('MAIR-1267 Login opens the session without a BFF and no longer renews nor ends it', async ({ page, request, baseURL }) => {
   const response = await signIn(page, RETURNING_AGENT, PASSWORD);
   expect(response.status()).toBe(200);
   const cookies = (await response.headersArray()).filter((header) => header.name.toLowerCase() === 'set-cookie').map((header) => header.value);
@@ -89,22 +89,11 @@ test('MAIR-1238 the session opened without a BFF is renewed, then closed at the 
   expect(JSON.stringify(await response.json())).not.toContain(refresh!);
 
   const owner = { Origin: new URL(baseURL!).origin, 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json' };
-  const renewed = await request.post('/api/auth/refresh', { headers: { ...owner, Cookie: `refreshToken=${refresh}` }, data: {}, maxRedirects: 0 });
-  expect(renewed.status()).toBe(200);
-  const renewedCookies = renewed.headersArray().filter((header) => header.name.toLowerCase() === 'set-cookie').map((header) => header.value);
-  const rotated = /^refreshToken=([^;]+)/.exec(renewedCookies.find((value) => value.startsWith('refreshToken=')) ?? '')?.[1];
-  const renewedAccess = /^accessToken=([^;]+)/.exec(renewedCookies.find((value) => value.startsWith('accessToken=')) ?? '')?.[1];
-  expect(rotated).toBeTruthy();
-  expect(rotated).not.toBe(refresh);
-  expect(renewedAccess).toBeTruthy();
-
-  const closed = await request.post('/api/auth/logout', { headers: { ...owner, Cookie: `accessToken=${renewedAccess}; refreshToken=${rotated}` }, data: {}, maxRedirects: 0 });
-  expect(closed.status()).toBe(200);
-  expect((await closed.json()).session_revoked).toBe(true);
-
-  // The session is closed at the API: its refresh token no longer renews anything.
-  const afterLogout = await request.post('/api/auth/refresh', { headers: { ...owner, Cookie: `refreshToken=${rotated}` }, data: {}, maxRedirects: 0 });
-  expect(afterLogout.status()).toBe(401);
+  for (const path of ['/api/auth/refresh', '/api/auth/logout']) {
+    const answer = await request.post(path, { headers: { ...owner, Cookie: `accessToken=${access}; refreshToken=${refresh}` }, data: {}, maxRedirects: 0 });
+    expect(answer.status(), path).toBe(404);
+    expect(answer.headers()['set-cookie'] ?? '', path).not.toMatch(/(?:accessToken|refreshToken)=/);
+  }
 });
 
 // The relay of Login only serves the probes of the authentication API: no route that hands out tokens, and

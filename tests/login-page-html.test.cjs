@@ -788,12 +788,14 @@ test('MAIR-900: resumeSession is ignored, the form is shown and no renewal is re
   }
 });
 
-test('MAIR-900: the logout page and the Logout component are gone, the owner handlers stay', () => {
+test('MAIR-900 / MAIR-1267: the logout page, the Logout component and the session owner handlers are gone', () => {
   const fs = require('node:fs');
   const path = require('node:path');
   const root = path.resolve(__dirname, '..');
   assert.equal(fs.existsSync(path.join(root, 'src/app/logout')), false);
   assert.equal(fs.existsSync(path.join(root, 'src/components/Logout')), false);
-  assert.ok(fs.existsSync(path.join(root, 'src/app/api/auth/logout/route.ts')));
-  assert.ok(fs.existsSync(path.join(root, 'src/app/api/auth/refresh/route.ts')));
+  // The single front renews and ends its session through its own BFF: Login only opens sessions.
+  assert.equal(fs.existsSync(path.join(root, 'src/app/api/auth/logout')), false);
+  assert.equal(fs.existsSync(path.join(root, 'src/app/api/auth/refresh')), false);
+  assert.equal(fs.existsSync(path.join(root, 'src/lib/server-session.ts')), false);
 });

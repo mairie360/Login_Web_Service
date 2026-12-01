@@ -154,8 +154,8 @@ Le navigateur n’atteint jamais ces opérations directement, sauf les deux sond
 
 ## Session, permissions et erreurs
 
-La page de connexion n'a plus d'écran de déconnexion ni de reprise de session (MAIR-900) : `POST /api/auth/logout` et
-`POST /api/auth/refresh` ne subsistent que comme handlers serveur portés par Login pour les autres fronts.
+La page de connexion n'a plus d'écran de déconnexion ni de reprise de session (MAIR-900), et ne sert plus
+`POST /api/auth/logout` ni `POST /api/auth/refresh` : le front unique renouvelle et ferme sa session par son BFF.
 Aucun route handler, proxy, contrat publié ou règle de cookie ne change.
 
 Les tests HTTP du vrai consommateur chargent `Login.tsx` et `Logout.tsx` avec
@@ -171,7 +171,7 @@ Les mutations d’authentification du navigateur exigent `Sec-Fetch-Site: same-o
 
 Le cookie `accessToken` est HttpOnly, SameSite strict, limité à `/` et Secure en production. Sa durée ne dépasse jamais l’expiration `exp` du JWT ni 24 heures ; un jeton opaque ou mal formé reçoit une durée d’une heure, et un JWT expiré est refusé. Les handlers de connexion lisent la session que livre l’API d’authentification (`src/lib/auth-api-session.ts`) : le JWT d’accès de l’en-tête de réponse `Authorization: Bearer` et le `refresh_token` du corps, puis appliquent le domaine partagé et les portées de cookie propres au front. Un en-tête ou un jeton absent ou mal formé n’ouvre aucune session (502), et les cookies posés par l’amont ne sont jamais repris ni transmis.
 
-Le refresh token reste dans un cookie `refreshToken` séparé, HttpOnly, SameSite strict, limité à `/api` sur le même domaine configuré. `POST /api/auth/refresh` renouvelle la session auprès de l’API d’authentification (`POST /api/v1/sessions/refresh`, qui fait tourner le refresh token) et `POST /api/auth/logout` l’y ferme (`POST /api/v1/auth/logout`, le refresh token seul) avant d’expirer les deux cookies. Les stacks de test lancent l’API d’authentification et la base sur le tag mobile de l’étape testée, `${UPSTREAM_TAG:-dev}`.
+Le refresh token reste dans un cookie `refreshToken` séparé, HttpOnly, SameSite strict, limité à `/api` sur le même domaine configuré. Le front unique renouvelle et ferme la session par son BFF ; Login ne fait ni l’un ni l’autre. Les stacks de test lancent l’API d’authentification et la base sur le tag mobile de l’étape testée, `${UPSTREAM_TAG:-dev}`.
 
 Le proxy générique répond 400 pour un chemin invalide, 404 pour un chemin hors de sa liste blanche, 405 pour une méthode interdite et 502 quand l’API est injoignable ou dépasse le délai. Les réponses des sondes sont conservées.
 
@@ -246,11 +246,9 @@ Pour un 401 après navigation entre modules, vérifier le cookie `accessToken`, 
 Compléments historiques: [BFF.md](../../BFF.md), [BACKEND.md](../../BACKEND.md). Les besoins proposés doivent rester distincts du comportement effectivement implémenté.
 
 
-### Propriétaire de la session partagée
+### Session partagée
 
-Login porte POST /api/auth/refresh et POST /api/auth/logout par l’entrée serveur de lib-components, configurée avec `authApiUrl` (`src/lib/server-session.ts`) : le renouvellement appelle `POST /api/v1/sessions/refresh` et la déconnexion `POST /api/v1/auth/logout` de l’API d’authentification. Les huit origines de fronts configurées peuvent déléguer le renouvellement avec le cookie de rafraîchissement HttpOnly existant. Un seul processus Login coordonne les rotations concurrentes et un court passage de relais ; la coordination entre processus pendant un déploiement progressif ou une montée en charge n’est pas certifiée.
-
-Le handler propriétaire répond `session_revoked: true` quand l’API a fermé la session (`204`), et `false` quand il ne restait aucun cookie de rafraîchissement pour en fermer une : les cookies sont effacés dans les deux cas.
+Login ne fait qu’ouvrir la session partagée. Il ne sert ni renouvellement ni déconnexion : le front métier unique (`Mairie360_Web_Service`) détient les cookies de session, et renouvelle et ferme la session par son propre BFF, qui relaie l’API d’authentification (`POST /api/v1/sessions/refresh`, `POST /api/v1/auth/logout`). `POST /api/auth/refresh` et `POST /api/auth/logout` répondent ici le 404 du relais, sans atteindre l’API.
 
 ## Pages légales (MAIR-292)
 

@@ -67,13 +67,13 @@ blanket RGAA or authentication compliance claim.
 ### Sign-in stabilization (MAIR-403 / MAIR-143, trimmed by MAIR-900)
 
 Pending sign-in/password-change requests reject duplicate submissions and freeze their inputs.
-The `/logout` page and the session resume were removed from this front (MAIR-900): only the server
-handlers `POST /api/auth/logout` and `POST /api/auth/refresh` remain, for the other fronts.
+The `/logout` page and the session resume were removed from this front (MAIR-900), then the server
+handlers `POST /api/auth/logout` and `POST /api/auth/refresh`: the single front renews and ends its session through its BFF.
 
 Les requêtes de connexion et de changement de mot de passe en cours rejettent les doubles soumissions
 et figent leurs champs. La page `/logout` et la reprise de session ont été retirées de ce front
-(MAIR-900) : seuls les handlers serveur `POST /api/auth/logout` et `POST /api/auth/refresh` subsistent,
-pour les autres fronts.
+(MAIR-900), puis les handlers serveur `POST /api/auth/logout` et `POST /api/auth/refresh` : le front unique
+renouvelle et ferme sa session par son BFF.
 
 ### Image packaging (MAIR-436 / issue #139)
 

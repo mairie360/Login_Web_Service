@@ -7,8 +7,8 @@ import { check, sleep, group } from 'k6';
 //   * `reads`: the sign-in page, then the probes /health and /ready relayed by the same-origin
 //     proxy to the authentication API, with the accessToken cookie a browser would hold;
 //   * `writes`: the browser sign-in flow, POST /api/auth/login (authentication API: argon2id
-//     verification, session creation) followed by POST /api/auth/logout, with the cookies
-//     the front issued, so the write path is measured and a 401/412/redirect fails the run.
+//     verification, session creation), so the write path is measured and a 401/412/redirect
+//     fails the run. Login no longer ends sessions: the single front does it through its BFF.
 // ---------------------------------------------------------------------------
 
 const BASE_URL = __ENV.BASE_URL || 'http://localhost:5000';
@@ -38,7 +38,6 @@ export const options = {
     'http_req_duration{endpoint:health}': ['p(95)<150'], // same-origin proxy -> API /health
     'http_req_duration{endpoint:ready}': ['p(95)<500'], // proxy + API readiness (Postgres and Redis round trips)
     'http_req_duration{endpoint:login}': ['p(95)<1500'], // argon2id verification + session creation
-    'http_req_duration{endpoint:logout}': ['p(95)<800'], // session ended at the authentication API
   },
 };
 
@@ -110,21 +109,10 @@ export function writes() {
       { headers: { ...BROWSER_HEADERS, 'Content-Type': 'application/json' }, redirects: 0, tags: { endpoint: 'login' } },
     );
     const session = sessionCookies(login);
-    const signedIn = check(login, {
+    check(login, {
       'POST /api/auth/login 200': (r) => r.status === 200,
       'POST /api/auth/login opens a session': (r) => Boolean(session) && !r.json('requiresPasswordChange'),
     });
-    if (!signedIn) return;
-
-    // The front issues Secure cookies (production image), which the k6 jar drops over plain HTTP:
-    // replay them explicitly, exactly as the browser would send them on HTTPS. The handler
-    // only accepts a JSON body (415 otherwise), like the page's fetch.
-    const logout = http.post(`${BASE_URL}/api/auth/logout`, '{}', {
-      headers: { ...BROWSER_HEADERS, 'Content-Type': 'application/json', Cookie: session },
-      redirects: 0,
-      tags: { endpoint: 'logout' },
-    });
-    check(logout, { 'POST /api/auth/logout 200': (r) => r.status === 200 });
   });
 
   sleep(1);
