@@ -125,20 +125,6 @@ test('MAIR-806 second step: an unreadable request body, a 401 with an unknown te
   assert.equal(noSession.cookies.get('accessToken'), undefined);
 });
 
-test('MAIR-806 second step: in production the shared cookie domain must be configured before the API is called', async () => {
-  const environment = process.env;
-  let called = false;
-  global.fetch = async () => { called = true; return Response.json({}); };
-  process.env = { ...environment, NODE_ENV: 'production', COOKIE_DOMAIN: '' };
-  try {
-    const result = await secondStep(stepRequest({ code: '123456' }));
-    assert.equal(result.status, 503);
-    assert.equal(called, false);
-  } finally {
-    process.env = environment;
-  }
-});
-
 test('MAIR-806 second step: a 429 without Retry-After, a 4xx refusal and a timeout keep a French message', async () => {
   global.fetch = async () => apiError(429);
   const limited = await secondStep(stepRequest({ code: '123456' }));

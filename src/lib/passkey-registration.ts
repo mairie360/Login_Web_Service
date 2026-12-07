@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requestSessionTokens } from "@mairie360/lib-components/next";
 import { configuredAuthApiUrl } from "./auth-api";
+import { authCookieOptions } from "./auth-session";
 import { NO_STORE } from "./auth-refusal";
 import { trustedClientIpHeaders } from "./trusted-client-ip";
 
@@ -8,11 +10,11 @@ export const PASSKEY_LABEL_MAX_LENGTH = 100;
 
 /**
  * The routes of a signed-in agent (passkey proposal F8, unusual-activity alert F9) send the session the Login just opened,
- * read from the `accessToken` cookie, as the Bearer header the authentication API expects. Without a session, or without a
+ * read from Login's access cookie, as the Bearer header the authentication API expects. Without a session, or without a
  * configured API, nothing is called.
  */
 export function signedInHeaders(request: NextRequest): { headers: Record<string, string> } | { refused: NextResponse } {
-  const accessToken = request.cookies.get("accessToken")?.value ?? "";
+  const accessToken = requestSessionTokens(request, authCookieOptions()).access ?? "";
   if (!accessToken) {
     return { refused: NextResponse.json({ message: "Votre session a expiré.", reason: "session" }, { status: 401, headers: NO_STORE }) };
   }

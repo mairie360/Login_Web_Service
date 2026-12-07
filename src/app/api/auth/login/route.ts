@@ -122,14 +122,6 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const cookieDomain = process.env.COOKIE_DOMAIN?.trim();
-  if (process.env.NODE_ENV === "production" && !cookieDomain) {
-    return NextResponse.json(
-      { message: "La session partagée n’est pas configurée." },
-      { status: 503, headers: { "Cache-Control": "no-store" } },
-    );
-  }
-
   try {
     const upstreamResponse = await fetch(authApiUrl(authApiOperations.getLoginUrl()), {
       method: "POST",

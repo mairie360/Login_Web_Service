@@ -25,7 +25,7 @@ export async function POST(request: NextRequest) {
   if (!RESET_TOKEN_PATTERN.test(token)) return reply(RESET_EXPIRED_MESSAGE, 400);
   const length = Array.from(newPassword).length;
   if (length < PASSWORD_MIN_LENGTH || length > PASSWORD_MAX_LENGTH) return reply(PASSWORD_POLICY_MESSAGE, 400);
-  if (!configuredAuthApiUrl() || (process.env.NODE_ENV === "production" && !process.env.COOKIE_DOMAIN?.trim())) return reply("Le service de récupération est indisponible.", 503);
+  if (!configuredAuthApiUrl()) return reply("Le service de récupération est indisponible.", 503);
   try {
     const upstream = await fetch(authApiUrl(authApiOperations.getResetPasswordUrl()), {
       method: "POST",

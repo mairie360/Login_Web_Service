@@ -46,14 +46,15 @@ test('reset consumes the session of the API without exposing credentials and pre
   assert.equal(result.status, 200); assert.deepEqual(await result.json(), { success: true });
   assert.equal(calls[0].url, 'https://auth.example.test/api/v1/auth/reset_password');
   assert.deepEqual(JSON.parse(calls[0].init.body), { token, new_password: 'updated-password', device_info: 'Fixture browser' });
-  assert.equal(result.cookies.get('accessToken').value, access);
-  assert.equal(result.cookies.get('refreshToken').value, 'fixture-refresh');
-  for (const name of ['accessToken', 'refreshToken']) {
+  // MAIR-1287: host-only cookies on the Login host.
+  assert.equal(result.cookies.get('__Host-accessToken').value, access);
+  assert.equal(result.cookies.get('__Secure-refreshToken').value, 'fixture-refresh');
+  for (const name of ['__Host-accessToken', '__Secure-refreshToken']) {
     const cookie = result.cookies.get(name);
-    assert.equal(cookie.domain, '.mairie.example'); assert.equal(cookie.secure, true); assert.equal(cookie.httpOnly, true); assert.equal(cookie.sameSite, 'strict');
+    assert.equal(cookie.domain, undefined); assert.equal(cookie.secure, true); assert.equal(cookie.httpOnly, true); assert.equal(cookie.sameSite, 'strict');
   }
-  assert.equal(result.cookies.get('accessToken').path, '/'); assert.ok(result.cookies.get('accessToken').maxAge <= 90);
-  assert.equal(result.cookies.get('refreshToken').path, '/api'); assert.equal(result.headers.get('cache-control'), 'no-store');
+  assert.equal(result.cookies.get('__Host-accessToken').path, '/'); assert.ok(result.cookies.get('__Host-accessToken').maxAge <= 90);
+  assert.equal(result.cookies.get('__Secure-refreshToken').path, '/api'); assert.equal(result.headers.get('cache-control'), 'no-store');
 });
 for (const action of ['forgot_password', 'reset_password']) {
   test(action + ' requires same-origin JSON before parsing or forwarding credentials', async () => {
@@ -116,9 +117,11 @@ for (const status of ['2fa_required', '2fa_setup_required']) {
     assert.equal(calls.length, 1);
   });
 }
-test('production reset requires shared cookie configuration before sending a one-time token', async () => {
+test('MAIR-1287 production reset needs no shared cookie domain', async () => {
   process.env.NODE_ENV = 'production';
-  const result = await handle('reset_password', valid); assert.equal(result.status, 503); assert.equal(calls.length, 0);
+  global.fetch = async (url, init) => { calls.push({ url, init }); return session(`Bearer ${jwt(90)}`); };
+  const result = await handle('reset_password', valid); assert.equal(result.status, 200); assert.equal(calls.length, 1);
+  assert.equal(result.cookies.get('__Host-accessToken').domain, undefined);
 });
 test('MAIR-757 an 11-character reset password is refused with the whole policy before reaching the API', async () => {
   const result = await resetPassword(request('/api/auth/reset-password', { ...valid, newPassword: 'Velo-2026-x' }));

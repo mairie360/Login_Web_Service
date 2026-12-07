@@ -47,11 +47,6 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ message: "Le service de connexion n’est pas configuré." }, { status: 503, headers: NO_STORE });
   }
 
-  const cookieDomain = process.env.COOKIE_DOMAIN?.trim();
-  if (process.env.NODE_ENV === "production" && !cookieDomain) {
-    return NextResponse.json({ message: "La session partagée n’est pas configurée." }, { status: 503, headers: NO_STORE });
-  }
-
   try {
     const upstreamResponse = await fetch(authApiUrl(authApiOperations.getLoginTwoFactorUrl()), {
       method: "POST",

@@ -70,7 +70,7 @@ it('requires matching passwords and submits the token only in the JSON body once
   expect(screen.getByLabelText('Confirmer le mot de passe').disabled).toBe(true);
   expect(navigate).not.toHaveBeenCalled();
   await act(async () => resolve(reply({ success: true })));
-  await waitFor(() => expect(navigate).toHaveBeenCalledExactlyOnceWith('https://dashboard.example.test/'));
+  await waitFor(() => expect(navigate).toHaveBeenCalledExactlyOnceWith('/api/auth/handoff?redirect=https%3A%2F%2Fdashboard.example.test%2F'));
   expect(screen.getByLabelText('Nouveau mot de passe').value).toBe('');
 });
 it('reports expired/reused tokens and offers another link without navigation', async () => {
@@ -146,7 +146,7 @@ it('keeps a new token usable in StrictMode and ignores acceptance of the superse
   await act(async () => resolveOld(reply({ success: true })));
   expect(navigate).not.toHaveBeenCalled();
   submitPassword();
-  await waitFor(() => expect(navigate).toHaveBeenCalledExactlyOnceWith('https://dashboard.example.test/new'));
+  await waitFor(() => expect(navigate).toHaveBeenCalledExactlyOnceWith('/api/auth/handoff?redirect=https%3A%2F%2Fdashboard.example.test%2Fnew'));
 });
 
 it('keeps the destination in the return link and allows retry after a generic recovery refusal', async () => {
