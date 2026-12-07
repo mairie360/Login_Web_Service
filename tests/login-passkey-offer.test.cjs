@@ -21,6 +21,7 @@ const post = (url, body, cookie = SESSION, site = 'same-origin') => new NextRequ
   headers: { 'Sec-Fetch-Site': site, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...(cookie ? { cookie } : {}) },
   ...(body === undefined ? {} : { body: typeof body === 'string' ? body : JSON.stringify(body) }),
 });
+const PROOF = { currentPassword: 'Signed-in-password-1' };
 const CREDENTIAL = { id: 'cred', rawId: 'AQ', type: 'public-key', response: { attestationObject: 'Ag', clientDataJSON: 'Aw' } };
 // The API refuses in text/plain, with a technical English text the interface never shows.
 const apiError = (status, text = 'Technical english refusal.', extra = {}) => new Response(text, { status, ...extra, headers: { 'Content-Type': 'text/plain', ...extra.headers } });
@@ -34,9 +35,9 @@ test('MAIR-811 the password sign-ins pass the passkey offer only when it is two 
 
 test('MAIR-811 options: the session of the cookie goes as a Bearer to the API, only the options come back', async () => {
   let sent;
-  global.fetch = async (url, init) => { sent = { url: String(url), method: init.method, auth: init.headers.Authorization }; return Response.json({ options: { publicKey: { challenge: 'AQID' } }, extra: 'dropped' }); };
-  const result = await options(post('/api/passkeys/options'));
-  assert.deepEqual(sent, { url: 'http://auth.example/api/v1/user/me/passkeys/options/', method: 'POST', auth: 'Bearer access-fixture' });
+  global.fetch = async (url, init) => { sent = { url: String(url), method: init.method, auth: init.headers.Authorization, body: JSON.parse(init.body) }; return Response.json({ options: { publicKey: { challenge: 'AQID' } }, extra: 'dropped' }); };
+  const result = await options(post('/api/passkeys/options', PROOF));
+  assert.deepEqual(sent, { url: 'http://auth.example/api/v1/user/me/passkeys/options/', method: 'POST', auth: 'Bearer access-fixture', body: { current_password: 'Signed-in-password-1' } });
   assert.equal(result.status, 200);
   assert.deepEqual(await result.json(), { options: { publicKey: { challenge: 'AQID' } } });
   assert.equal(result.headers.get('cache-control'), 'no-store');
@@ -45,11 +46,11 @@ test('MAIR-811 options: the session of the cookie goes as a Bearer to the API, o
 test('MAIR-811 options: no session, no API or a cross-site request never reaches the API', async () => {
   let called = false;
   global.fetch = async () => { called = true; return Response.json({}); };
-  const none = await options(post('/api/passkeys/options', undefined, ''));
+  const none = await options(post('/api/passkeys/options', PROOF, ''));
   assert.deepEqual([none.status, (await none.json()).reason], [401, 'session']);
-  assert.ok((await options(post('/api/passkeys/options', undefined, SESSION, 'cross-site'))).status >= 400);
+  assert.ok((await options(post('/api/passkeys/options', PROOF, SESSION, 'cross-site'))).status >= 400);
   delete process.env.AUTH_API_URL;
-  assert.equal((await options(post('/api/passkeys/options'))).status, 503);
+  assert.equal((await options(post('/api/passkeys/options', PROOF))).status, 503);
   assert.equal(called, false);
 });
 
@@ -57,7 +58,7 @@ test('MAIR-811 options and creation: the refusals of the API keep their status w
   const reasons = { 401: 'session', 403: 'not-accepted', 409: 'already-registered', 503: 'unavailable' };
   for (const status of [401, 403, 409, 429, 500, 503]) {
     global.fetch = async () => apiError(status, undefined, status === 429 ? { headers: { 'Retry-After': '9' } } : {});
-    for (const result of [await options(post('/api/passkeys/options')), await register(post('/api/passkeys', { label: 'x', credential: CREDENTIAL }))]) {
+    for (const result of [await options(post('/api/passkeys/options', PROOF)), await register(post('/api/passkeys', { label: 'x', credential: CREDENTIAL }))]) {
       const body = await result.json();
       assert.equal(result.status, status);
       assert.doesNotMatch(body.message, /Upstream|error/i);
@@ -66,7 +67,27 @@ test('MAIR-811 options and creation: the refusals of the API keep their status w
     }
   }
   global.fetch = async () => Response.json({});
-  assert.equal((await options(post('/api/passkeys/options'))).status, 502, 'an answer without options');
+  assert.equal((await options(post('/api/passkeys/options', PROOF))).status, 502, 'an answer without options');
+});
+
+test('MAIR-1286 options: a session alone never starts a passkey registration', async () => {
+  let called = false;
+  global.fetch = async () => { called = true; return Response.json({ options: {} }); };
+  for (const body of [undefined, {}, { currentPassword: '' }, { currentPassword: 42 }, { currentPassword: 'x'.repeat(256) }, 'not json']) {
+    // eslint-disable-next-line no-await-in-loop -- one request per refused body, in order
+    const result = await options(post('/api/passkeys/options', body));
+    assert.ok([400, 415].includes(result.status), JSON.stringify(body));
+  }
+  assert.equal(called, false);
+});
+
+test('MAIR-1286 options: a password the API refuses is told apart from passkeys not accepted', async () => {
+  global.fetch = async () => apiError(403, 'The current password or the code is incorrect.');
+  const refused = await options(post('/api/passkeys/options', PROOF));
+  assert.equal(refused.status, 403);
+  assert.deepEqual(await refused.json(), { message: 'Le mot de passe n’a pas pu être vérifié.', reason: 'proof' });
+  global.fetch = async () => apiError(403, 'Passkeys are not allowed on this instance.');
+  assert.equal((await (await options(post('/api/passkeys/options', PROOF))).json()).reason, 'not-accepted');
 });
 
 test('MAIR-811 creation: the provisional name and the browser answer go to the API, the id and the manager come back', async () => {

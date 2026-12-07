@@ -37,7 +37,7 @@ export default function Login({ redirectUrl, navigate = navigateToFront, passkey
   if (form.isPasskeyOffer) {
     return (
       <RecoveryLayout>
-        <PasskeyOffer onDone={form.finishPasskeyOffer} />
+        <PasskeyOffer onDone={form.finishPasskeyOffer} currentPassword={form.passkeyProof} />
       </RecoveryLayout>
     );
   }
