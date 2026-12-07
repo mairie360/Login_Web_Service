@@ -6,7 +6,7 @@ const { requireTs } = require('./support/load-ts.cjs');
 const { GET: handoff } = requireTs('src/app/api/auth/handoff/route.ts');
 const { sessionHandoffPath } = requireTs('src/lib/session-handoff-path.ts');
 
-const KEYS = ['AUTH_API_URL', 'NODE_ENV', 'COOKIE_DOMAIN', 'DASHBOARD_FRONT_URL', 'PROJECT_FRONT_URL', 'TRUST_INGRESS_IP_HEADERS'];
+const KEYS = ['LOGIN_FRONT_URL', 'AUTH_API_URL', 'NODE_ENV', 'COOKIE_DOMAIN', 'DASHBOARD_FRONT_URL', 'PROJECT_FRONT_URL', 'TRUST_INGRESS_IP_HEADERS'];
 const saved = Object.fromEntries(KEYS.map((key) => [key, process.env[key]]));
 const originalFetch = global.fetch;
 const CODE = 'A'.repeat(43);
@@ -20,6 +20,7 @@ beforeEach(() => {
   process.env.DASHBOARD_FRONT_URL = 'https://app.mairie.example/';
   process.env.PROJECT_FRONT_URL = 'https://app.mairie.example/projets';
   delete process.env.TRUST_INGRESS_IP_HEADERS;
+  delete process.env.LOGIN_FRONT_URL;
 });
 afterEach(() => {
   global.fetch = originalFetch;
@@ -110,4 +111,21 @@ test('MAIR-1287 a refresh token in the plain shared cookie is not Login\'s sessi
   const response = await handoff(request('https://app.mairie.example/', { cookie: `refreshToken=${REFRESH}` }));
   assert.equal(response.headers.get('location'), 'https://app.mairie.example/');
   assert.equal(calls.length, 0);
+});
+
+test('MAIR-1287 behind the ingress the sign-in is the public Login URL, not the internal host', async () => {
+  process.env.LOGIN_FRONT_URL = 'https://connexion.mairie.example/';
+  answer(401, {});
+  const response = await handoff(request('https://app.mairie.example/'));
+  assert.equal(new URL(response.headers.get('location')).origin, 'https://connexion.mairie.example');
+});
+
+test('MAIR-1287 a front served over http (local stacks) still receives the code', async () => {
+  process.env.DASHBOARD_FRONT_URL = 'http://dashboard.e2e.invalid/';
+  answer(201, { code: CODE, expires_in: 60 });
+  const response = await handoff(request('http://dashboard.e2e.invalid/'));
+  assert.equal(response.status, 303);
+  const location = new URL(response.headers.get('location'));
+  assert.equal(location.origin + location.pathname, 'http://dashboard.e2e.invalid/api/auth/handoff');
+  assert.equal(location.searchParams.get('next'), '/');
 });

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { parseFrontUrl } from "@mairie360/lib-components/shared";
 import { clearSessionCookies, requestSessionHandoff, requestSessionTokens, sessionHandoffUrl } from "@mairie360/lib-components/next";
 import { configuredAuthApiUrl } from "../../../../lib/auth-api";
 import { authCookieOptions } from "../../../../lib/auth-session";
@@ -49,7 +50,8 @@ export async function GET(request: NextRequest) {
   }
   // The session ended or was renewed elsewhere: sign in again, back to the same front.
   if (handoff.status === 401 || handoff.status === 409) {
-    const login = new URL("/", request.nextUrl.origin);
+    // Behind the ingress the request URL may carry the internal host: the public Login URL comes first.
+    const login = new URL("/", parseFrontUrl(process.env.LOGIN_FRONT_URL)?.origin ?? request.nextUrl.origin);
     login.searchParams.set("redirect", target);
     return redirect(login, true);
   }
