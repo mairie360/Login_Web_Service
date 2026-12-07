@@ -1,0 +1,9 @@
+{
+  "comment": "Authenticator secret (RFC 6238 base32, 20 bytes) of the second-factor accounts of init-e2e.sql. seal-totp.mjs seals it for the run, the journeys compute their codes from it. Test accounts only.",
+  "seedBase32": "XPTZFV7DHIXH7KNHBW74MO46UECQ4BXY",
+  "accounts": [
+    "agent-totp@mairie360.fr",
+    "agent-secours@mairie360.fr",
+    "agent-code-errone@mairie360.fr"
+  ]
+}
