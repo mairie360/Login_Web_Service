@@ -12,7 +12,16 @@ const FIRST_SIGN_IN = 'membre-lecteur@mairie360.fr';
 // Front the agent asked for: not part of the stack, the browser request is answered here.
 const DESTINATION = process.env.E2E_DASHBOARD_URL ?? 'http://dashboard.e2e.invalid/';
 
+// The seed accepts passkeys (e2e/seed/init-e2e.sql), so a password sign-in proposes one: these journeys
+// decline it on their browser, as « Ne plus me le proposer sur cet appareil » does.
 test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    try {
+      window.localStorage.setItem('mairie360.passkey-offer.dismissed', '1');
+    } catch {
+      // about:blank and opaque origins have no storage.
+    }
+  });
   await page.route(`${DESTINATION}**`, (route) =>
     route.fulfill({ status: 200, contentType: 'text/html', body: '<h1>Tableau de bord</h1>' }));
   await page.goto(`/?redirect=${encodeURIComponent(DESTINATION)}`);
@@ -23,7 +32,8 @@ async function signIn(page: import('@playwright/test').Page, email: string, pass
   await page.getByLabel('Email professionnel').fill(email);
   await page.getByLabel('Mot de passe', { exact: true }).fill(password);
   const response = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/auth/login');
-  await page.getByRole('button', { name: 'Se connecter' }).click();
+  // Exact: « Se connecter avec une passkey » sits under the main action.
+  await page.getByRole('button', { name: 'Se connecter', exact: true }).click();
   return response;
 }
 

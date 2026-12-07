@@ -116,3 +116,100 @@ test('the e2e stack is its own Compose project and starts from a successful rese
   assert.match(script, /if ! docker compose -f "\$COMPOSE_FILE" down -v --remove-orphans; then[\s\S]*?exit 1\nfi/,
     'a failed initial reset stops the run');
 });
+
+// MAIR-1324: the journeys of the password recovery, the second factor, the passkeys and the security
+// alert run on the same stack: a fake Resend whose journal holds the reset link, the run's key sealing
+// the authenticator secrets, a relying party equal to the origin the browser opens, and seeded accounts.
+test('MAIR-1324 the e2e stack records the e-mails in a fake Resend the journeys can read', () => {
+  const compose = yaml.load(read('docker-compose-e2e.yml'));
+  const api = compose.services['auth-api'];
+  const fake = compose.services['fake-resend'];
+  assert.equal(api.environment.RESEND_BASE_URL, 'http://fake-resend:8080');
+  assert.deepEqual(api.depends_on['fake-resend'], { condition: 'service_started' });
+  assert.match(fake.image, /^wiremock\/wiremock:\d+\.\d+\.\d+@sha256:[0-9a-f]{64}$/, 'pinned WireMock image');
+  assert.ok(fake.volumes.includes('./e2e/fake-resend/mappings:/home/wiremock/mappings:ro'));
+  const mapping = readJson('e2e/fake-resend/mappings/emails.json');
+  assert.deepEqual(mapping.request, { method: 'POST', url: '/emails' });
+  assert.equal(mapping.response.status, 200);
+  // The runner shares the front's network: it reaches the journal by its service name.
+  assert.equal(compose.services.playwright.environment.E2E_FAKE_RESEND_URL, 'http://fake-resend:8080');
+  // Reset links point at the front the browser opens.
+  assert.equal(api.environment.PUBLIC_URL, compose.services['login-front'].environment.LOGIN_FRONT_URL);
+});
+
+test('MAIR-1324 the relying party of the passkeys is the origin the browser opens', () => {
+  const compose = yaml.load(read('docker-compose-e2e.yml'));
+  const api = compose.services['auth-api'].environment;
+  const origin = compose.services['login-front'].environment.LOGIN_FRONT_URL;
+  assert.equal(api.WEBAUTHN_RP_ORIGIN, origin, 'port included: WebAuthn compares the whole origin');
+  assert.equal(api.WEBAUTHN_RP_ID, new URL(origin).hostname);
+});
+
+test('MAIR-1324 the authenticator secrets are sealed with the key of the run, never a committed one', () => {
+  const compose = yaml.load(read('docker-compose-e2e.yml'));
+  const requiredKey = (value) => typeof value === 'string' && /^\$\{TOTP_ENCRYPTION_KEY:\?[^}]+\}$/.test(value);
+  const sealer = compose.services['totp-seal'];
+  assert.ok(requiredKey(compose.services['auth-api'].environment.TOTP_ENCRYPTION_KEY), 'the API takes the run key');
+  assert.ok(requiredKey(sealer.environment.TOTP_ENCRYPTION_KEY), 'the sealer takes the same run key');
+  assert.equal(sealer.image, compose.services.playwright.image, 'no other image to pull');
+  assert.equal(sealer.network_mode, 'none');
+  assert.deepEqual(sealer.command, ['node', '/seed/seal-totp.mjs', '/sealed/totp.sql']);
+  const seeder = compose.services.seeder;
+  assert.deepEqual(seeder.depends_on['totp-seal'], { condition: 'service_completed_successfully' });
+  const order = ['/init-test.sql', '/init-e2e.sql', '/sealed/totp.sql'].map((file) => seeder.command.indexOf(`-f ${file}`));
+  assert.ok(order.every((index, i) => index > 0 && (i === 0 || index > order[i - 1])), 'seeds loaded in order');
+  const secrets = read('stack_secrets.sh');
+  assert.match(secrets, /TOTP_ENCRYPTION_KEY="\$\(openssl rand -base64 32\)"/);
+  assert.match(secrets, /export TOTP_ENCRYPTION_KEY/);
+});
+
+test('MAIR-1324 the seal script writes rows the API can open', () => {
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'login-totp-'));
+  try {
+    const key = require('node:crypto').randomBytes(32);
+    const file = path.join(out, 'totp.sql');
+    const result = spawnSync(process.execPath, [path.join(root, 'e2e/seed/seal-totp.mjs'), file], {
+      encoding: 'utf8', env: { ...process.env, TOTP_ENCRYPTION_KEY: key.toString('base64') },
+    });
+    assert.equal(result.status, 0, result.stderr);
+    const { seedBase32: secret, accounts } = readJson('e2e/seed/second-factor.json');
+    const sealed = [...fs.readFileSync(file, 'utf8').matchAll(/decode\('([0-9a-f]+)', 'hex'\), now\(\) FROM users WHERE email = '([^']+)'/g)];
+    assert.deepEqual(sealed.map((match) => match[2]), accounts);
+    // nonce (12) || ciphertext || tag (16), the layout of the API's AES-256-GCM.
+    const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+    const bits = [...secret].map((char) => alphabet.indexOf(char).toString(2).padStart(5, '0')).join('');
+    const plain = Buffer.from(bits.match(/.{8}/g).map((byte) => parseInt(byte, 2)));
+    for (const [, hex] of sealed) {
+      const bytes = Buffer.from(hex, 'hex');
+      const decipher = require('node:crypto').createDecipheriv('aes-256-gcm', key, bytes.subarray(0, 12));
+      decipher.setAuthTag(bytes.subarray(bytes.length - 16));
+      assert.deepEqual(Buffer.concat([decipher.update(bytes.subarray(12, bytes.length - 16)), decipher.final()]), plain);
+    }
+    const refused = spawnSync(process.execPath, [path.join(root, 'e2e/seed/seal-totp.mjs'), file], {
+      encoding: 'utf8', env: { ...process.env, TOTP_ENCRYPTION_KEY: '' },
+    });
+    assert.equal(refused.status, 1, 'no key, no seed');
+  } finally {
+    fs.rmSync(out, { recursive: true, force: true });
+  }
+});
+
+test('MAIR-1324 every account a journey signs in with is seeded, and passkeys are accepted', () => {
+  const seeds = read('init-test.sql') + read('e2e/seed/init-e2e.sql');
+  const specs = fs.readdirSync(path.join(root, 'e2e')).filter((name) => name.endsWith('.spec.ts'));
+  for (const spec of ['password-recovery.spec.ts', 'second-factor.spec.ts', 'passkey.spec.ts', 'security-alert.spec.ts']) {
+    assert.ok(specs.includes(spec), spec);
+  }
+  for (const spec of specs) {
+    for (const [email] of read(`e2e/${spec}`).matchAll(/[a-z0-9.-]+@mairie360\.fr/g)) {
+      assert.ok(seeds.includes(`'${email}'`), `${spec}: ${email} is seeded`);
+    }
+  }
+  for (const email of readJson('e2e/seed/second-factor.json').accounts) assert.ok(seeds.includes(`'${email}'`), email);
+  const e2eSeed = read('e2e/seed/init-e2e.sql');
+  assert.match(e2eSeed, /UPDATE two_factor_policy SET passkey_allowed = TRUE WHERE id = 1;/);
+  assert.match(e2eSeed, /INSERT INTO session_security_alerts/);
+  assert.match(e2eSeed, /INSERT INTO user_backup_codes/);
+  // The journeys' own accounts come after the explicit ids: the sequence moves past them last.
+  assert.ok(e2eSeed.lastIndexOf('SELECT setval(') > e2eSeed.lastIndexOf('INSERT INTO users'));
+});
