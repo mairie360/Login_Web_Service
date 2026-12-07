@@ -133,7 +133,10 @@ and agree the mockup first, then code it: the sync direction is Figma → code.
 (JSON of the chart's `global.legal`, read at request time by `src/lib/legal-config.ts`, missing
 values shown as "À compléter par la mairie"); the root layout renders the lib `Footer` (`variant="horizontal"`, `legalLinks`, optional `APP_VERSION`)
 linking to both on every page (the only footer `tests/login-page-html.test.cjs` allows). The other
-fronts link there through `LOGIN_FRONT_URL`. Tests: `tests/legal-pages.test.cjs`.
+fronts link there through `LOGIN_FRONT_URL`. `src/app/accessibilite/page.tsx` is the accessibility
+statement, from the `accessibility` block of `LEGAL_CONFIG` (status `full` / `partial` / `none`, `none` when
+missing; rate, date, contact, contents not accessible); the footer shows « Accessibilité : <statut> » linking
+to it (lib `Footer` `accessibility`). Tests: `tests/legal-pages.test.cjs`.
 
 ## Isolated security & performance tests
 

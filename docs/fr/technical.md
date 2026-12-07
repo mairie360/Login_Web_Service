@@ -259,3 +259,10 @@ conservation et sous-traitants décidés dans `compliance/<org>/`). Une seule im
 mairies ; une valeur absente s'affiche « À compléter par la mairie », jamais inventée. Chaque page
 de ce front renvoie vers les deux (pied de page du layout) ; les autres fronts y renvoient via
 `LOGIN_FRONT_URL`.
+
+`/accessibilite` est la déclaration d'accessibilité (article 47 de la loi 2005-102, RGAA), publique
+elle aussi et lue dans le bloc `accessibility` de `LEGAL_CONFIG` : `status` (`full`, `partial` ou
+`none`), `rate` (0 à 100), `date`, `contact` et `nonCompliant` (liste des contenus pas encore
+accessibles). Un statut absent ou inconnu vaut `none` (« non conforme »), ce que la loi impose sans
+audit ; les autres valeurs absentes s'affichent « À compléter par la mairie ». Le pied de page de
+chaque page affiche « Accessibilité : <statut> » (prop `accessibility` du `Footer` de la lib) et y mène.

@@ -92,7 +92,7 @@ const typeInto = (id, value) => view.fire((props) => props.id === id, 'onChange'
 const submit = () => view.fire((props, text, tag) => tag === 'form', 'onSubmit');
 // The only footer is the legal one (MAIR-292): links to the legal notice and the privacy policy,
 // no application navigation.
-const LEGAL_FOOTER = /<footer\b[^>]*role="contentinfo"[^>]*>(?:(?!<\/footer>).)*<nav aria-label="Liens du pied de page"[^>]*><a href="\/mentions-legales"[^>]*>Mentions légales<\/a>(?:(?!<\/footer>).)*<a href="\/confidentialite"[^>]*>Politique de confidentialité<\/a><\/nav><\/footer>/s;
+const LEGAL_FOOTER = /<footer\b[^>]*role="contentinfo"[^>]*>(?:(?!<\/footer>).)*<nav aria-label="Liens du pied de page"[^>]*><a href="\/mentions-legales"[^>]*>Mentions légales<\/a>(?:(?!<\/footer>).)*<a href="\/accessibilite"[^>]*>Accessibilité : non conforme<\/a>(?:(?!<\/footer>).)*<a href="\/confidentialite"[^>]*>Politique de confidentialité<\/a><\/nav><\/footer>/s;
 const alertTexts = (html) => {
   const { JSDOM } = require('jsdom');
   const dom = new JSDOM(html);

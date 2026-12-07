@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import LegalNoticePage from '@/app/mentions-legales/page';
 import PrivacyPolicyPage from '@/app/confidentialite/page';
+import AccessibilityStatementPage from '@/app/accessibilite/page';
 
 // MAIR-292: the legal pages of the instance, rendered from LEGAL_CONFIG at request time.
 const LEGAL = {
@@ -41,5 +42,14 @@ describe('MAIR-292 legal pages', () => {
     render(<PrivacyPolicyPage />);
     expect(screen.getAllByText(/À compléter par la mairie/).length).toBeGreaterThan(1);
     expect(screen.queryByText(/Resend/)).toBeNull();
+  });
+
+  it('mair-1318: the accessibility statement is a public page with its status and contact', () => {
+    process.env.LEGAL_CONFIG = JSON.stringify({ ...LEGAL, accessibility: { status: 'partial', rate: 78, date: '7 décembre 2026', contact: 'accessibilite@testville.fr', nonCompliant: ['PDF anciens'] } });
+    render(<AccessibilityStatementPage />);
+    expect(screen.getByRole('heading', { level: 1, name: 'Déclaration d’accessibilité' })).toBeTruthy();
+    expect(screen.getByText('partiellement conforme')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'accessibilite@testville.fr' }).getAttribute('href')).toBe('mailto:accessibilite@testville.fr');
+    expect(screen.getByRole('heading', { level: 2, name: 'Voies de recours' })).toBeTruthy();
   });
 });
