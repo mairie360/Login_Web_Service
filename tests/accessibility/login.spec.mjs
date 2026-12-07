@@ -96,6 +96,14 @@ for (const mode of modes) {
       await page.route(destination, async (route) => {
         await route.fulfill({ contentType: 'text/html', body: '<!doctype html><html lang="fr"><title>Destination isolée</title><main><h1>Destination de test</h1></main></html>' });
       });
+      // The session is handed to the front through Login's own /api/auth/handoff (a one-time code from the
+      // authentication API, absent here): answer it like the route does, with a redirect to the destination it carries.
+      const handoffs = [];
+      await page.route(`${frontend.origin}/api/auth/handoff?*`, async (route) => {
+        const redirect = new URL(route.request().url()).searchParams.get('redirect');
+        handoffs.push(redirect);
+        await route.fulfill({ status: 302, headers: { Location: redirect, 'Cache-Control': 'no-store' } });
+      });
       try {
         await page.goto(frontend.origin);
         await enterCredentials(page);
@@ -112,6 +120,7 @@ for (const mode of modes) {
         info.annotations.push({ type: 'remaining', description: 'Immediate location.assign navigation prevents a stable full-page axe scan of the transient Connexion réussie status; announcement is not certified.' });
         expect(loginCalls).toEqual([credentials, { email: credentials.email, password: updatedPassword }]);
         expect(changes).toEqual([{ newPassword: updatedPassword }]);
+        expect(handoffs).toEqual([destination]);
       } finally { signInGate.release(); }
     });
 
