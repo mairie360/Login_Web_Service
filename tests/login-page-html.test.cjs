@@ -21,6 +21,8 @@ const { BrowserFront, USER_AGENT } = require('./support/browser-front.cjs');
 const contract = OpenApiContract.load(path.join(__dirname, '..', 'contracts', 'openapi.json'));
 const api = new ContractMockServer('AUTH_API', contract);
 const front = new BrowserFront(api);
+// The session cookies are host-only: after a sign-in the page goes through Login's handoff route towards the front.
+const handoff = (url) => `/api/auth/handoff?${new URLSearchParams({ redirect: url })}`;
 let Home;
 let RootLayout;
 let resolveLoginRedirect;
@@ -188,7 +190,7 @@ test('pending sign-in locks credentials, ignores repeated submissions and allows
   await submit();
   assert.equal(front.browserCalls.length, 3);
   assert.equal(api.requests.length, 3);
-  assert.deepEqual(window.location.assigned, ['https://dashboard.mairie.test/']);
+  assert.deepEqual(window.location.assigned, [handoff('https://dashboard.mairie.test/')]);
 });
 
 test('a browser transport failure releases sign-in and supports a subsequent explicit attempt', async () => {
@@ -218,7 +220,7 @@ test('a browser transport failure releases sign-in and supports a subsequent exp
   await submit();
   assert.equal(front.browserCalls.length, 3);
   assert.equal(api.requests.length, 2);
-  assert.deepEqual(window.location.assigned, ['https://dashboard.mairie.test/']);
+  assert.deepEqual(window.location.assigned, [handoff('https://dashboard.mairie.test/')]);
 });
 
 test('an empty first-password submission is rejected without locking or sending a mutation', async () => {
@@ -306,7 +308,7 @@ test('first-password refusal without a message keeps the draft for an explicit r
   assert.deepEqual(api.requests.map((request) => request.template), [LOGIN, FORCE_CHANGE, LOGIN, ALERT]);
   assert.equal(front.cookies.get('passwordChangeToken'), undefined);
   assert.match(view.text(), /Connexion réussie\./);
-  assert.deepEqual(window.location.assigned, ['https://dashboard.mairie.test/']);
+  assert.deepEqual(window.location.assigned, [handoff('https://dashboard.mairie.test/')]);
 });
 
 test('a refused first-password mutation keeps the draft, and an expired token returns to standalone sign-in', async () => {
@@ -394,7 +396,7 @@ test('one lock spans first-password confirmation and lost reconnection without s
   assert.equal(front.browserCalls.length, 5);
   assert.equal(api.requests.length, 4);
   assert.deepEqual(api.requests.map((request) => request.template), [LOGIN, FORCE_CHANGE, LOGIN, ALERT]);
-  assert.deepEqual(window.location.assigned, ['https://dashboard.mairie.test/']);
+  assert.deepEqual(window.location.assigned, [handoff('https://dashboard.mairie.test/')]);
 });
 
 test('missing or invalid default destinations render an unavailable state without a sign-in form', async () => {
@@ -554,7 +556,7 @@ test('a successful sign-in returns to the requested page', async () => {
     await typeInto('password', 'S3cret!');
     await submit();
     await view.waitFor((current) => current.includes('Connexion réussie.'));
-    assert.deepEqual(window.location.assigned, ['https://calendar.mairie.test/events?id=42']);
+    assert.deepEqual(window.location.assigned, [handoff('https://calendar.mairie.test/events?id=42')]);
   } finally {
     if (previous === undefined) delete process.env.CALENDAR_FRONT_URL;
     else process.env.CALENDAR_FRONT_URL = previous;
@@ -580,7 +582,7 @@ for (const { name, params, destination } of [
       await typeInto('password', 'S3cret!');
       await submit();
       await view.waitFor((current) => current.includes('Connexion réussie.'));
-      assert.deepEqual(window.location.assigned, [destination]);
+      assert.deepEqual(window.location.assigned, [handoff(destination)]);
     } finally {
       if (previous === undefined) delete process.env.CALENDAR_FRONT_URL;
       else process.env.CALENDAR_FRONT_URL = previous;
@@ -619,7 +621,7 @@ test('valid credentials sign the user in: the cookie is set, the success is rend
   assert.deepEqual(upstream(), ['POST /api/v1/auth/login no-cookie', 'GET /api/v1/user/me/security-alert/ no-cookie']);
   assert.deepEqual(api.requests[0].body, { email: 'alice@mairie.test', password: 'S3cret!', device_info: USER_AGENT });
   assert.equal(front.cookies.get('accessToken'), 'access-token');
-  assert.deepEqual(window.location.assigned, ['https://dashboard.mairie.test/']);
+  assert.deepEqual(window.location.assigned, [handoff('https://dashboard.mairie.test/')]);
 });
 
 // MAIR-773 F9: a session of the agent was used from another device; the next sign-in shows it before the module.
@@ -644,7 +646,7 @@ test('MAIR-773 a pending alert shows « Activité inhabituelle », then « J’a
   await view.waitFor(() => window.location.assigned.length > 0);
   assert.deepEqual(upstream(), ['POST /api/v1/auth/login no-cookie', 'GET /api/v1/user/me/security-alert/ no-cookie', 'POST /api/v1/user/me/security-alert/{alertId}/acknowledge/ no-cookie']);
   assert.equal(api.requests[2].headers.authorization, 'Bearer access-token');
-  assert.deepEqual(window.location.assigned, ['https://dashboard.mairie.test/']);
+  assert.deepEqual(window.location.assigned, [handoff('https://dashboard.mairie.test/')]);
 });
 
 test('MAIR-773 « Ce n’était pas moi » marks the alert read and opens the forgotten-password page with the e-mail', async () => {
@@ -732,7 +734,7 @@ test('a first connection switches to the password change form, then signs in wit
   assert.deepEqual(upstream(), ['POST /api/v1/auth/login no-cookie', 'POST /api/v1/auth/force_change_password no-cookie', 'POST /api/v1/auth/login no-cookie', 'GET /api/v1/user/me/security-alert/ no-cookie']);
   assert.equal(api.requests[2].body.password, 'N3w-secret-pass');
   assert.equal(front.cookies.get('accessToken'), 'fresh-access-token');
-  assert.deepEqual(window.location.assigned, ['https://projects.mairie.test/projects?view=board']);
+  assert.deepEqual(window.location.assigned, [handoff('https://projects.mairie.test/projects?view=board')]);
 });
 
 test('a first connection without a requested page ends on Dashboard', async () => {
@@ -750,7 +752,7 @@ test('a first connection without a requested page ends on Dashboard', async () =
   await typeInto('new-password-confirmation', 'N3w-secret-pass');
   await submit();
   await view.waitFor((current) => current.includes('Connexion réussie.'));
-  assert.deepEqual(window.location.assigned, ['https://dashboard.mairie.test/']);
+  assert.deepEqual(window.location.assigned, [handoff('https://dashboard.mairie.test/')]);
 });
 
 test('an unreachable API is rendered as the unavailable-service message', async () => {

@@ -149,7 +149,7 @@ async function withShortTimeouts(run) {
 }
 
 describe('POST /api/auth/login → POST /api/v1/auth/login', () => {
-  test('stores the Authorization access token in the shared cookie and sends a contract-valid LoginView', async () => {
+  test('MAIR-1287 stores the Authorization access token in a host-only cookie and sends a contract-valid LoginView', async () => {
     api.on('POST', LOGIN, sessionReply('access-token'));
 
     const response = await login.POST(loginRequest({ email: '  alice.dupont@mairie360.fr ', password: 'MotDePasse123', device_info: 'ignored' }, { cookie: 'accessToken=stale' }));
@@ -158,10 +158,10 @@ describe('POST /api/auth/login → POST /api/v1/auth/login', () => {
     assert.deepEqual(await response.json(), { success: true });
     const cookie = response.cookies.get('accessToken');
     assert.equal(cookie.value, 'access-token');
-    assert.deepEqual({ httpOnly: cookie.httpOnly, sameSite: cookie.sameSite, path: cookie.path, maxAge: cookie.maxAge, domain: cookie.domain }, { httpOnly: true, sameSite: 'strict', path: '/', maxAge: 3600, domain: COOKIE_DOMAIN });
+    assert.deepEqual({ httpOnly: cookie.httpOnly, sameSite: cookie.sameSite, path: cookie.path, maxAge: cookie.maxAge, domain: cookie.domain }, { httpOnly: true, sameSite: 'strict', path: '/', maxAge: 3600, domain: undefined });
     const refreshCookie = response.cookies.get('refreshToken');
     assert.deepEqual({ value: refreshCookie.value, httpOnly: refreshCookie.httpOnly, sameSite: refreshCookie.sameSite, path: refreshCookie.path, maxAge: refreshCookie.maxAge, domain: refreshCookie.domain }, {
-      value: 'refresh-token', httpOnly: true, sameSite: 'strict', path: '/api', maxAge: 2592000, domain: COOKIE_DOMAIN,
+      value: 'refresh-token', httpOnly: true, sameSite: 'strict', path: '/api', maxAge: 2592000, domain: undefined,
     });
     const [call] = api.calls(LOGIN, 'POST');
     assert.equal(api.requests.length, 1);

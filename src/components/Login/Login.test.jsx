@@ -62,7 +62,7 @@ describe('Login', () => {
       expect(navigate).not.toHaveBeenCalled();
       fireEvent.change(screen.getByLabelText(/Code de vérification/), { target: { value: '492039' } });
       fireEvent.submit(document.querySelector('form'));
-      await waitFor(() => expect(navigate).toHaveBeenCalledWith('https://projects.example.test/'));
+      await waitFor(() => expect(navigate).toHaveBeenCalledWith('/api/auth/handoff?redirect=https%3A%2F%2Fprojects.example.test%2F'));
       expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/auth/login', '/api/auth/login/2fa', '/api/security-alert']);
       vi.unstubAllGlobals();
     });
@@ -120,7 +120,7 @@ describe('Login', () => {
       expect(navigate).not.toHaveBeenCalled();
       fireEvent.click(screen.getByLabelText('J’ai enregistré mes codes de secours en lieu sûr.'));
       fireEvent.submit(document.querySelector('form'));
-      await waitFor(() => expect(navigate).toHaveBeenCalledWith('https://projects.example.test/'), { timeout: 3000 });
+      await waitFor(() => expect(navigate).toHaveBeenCalledWith('/api/auth/handoff?redirect=https%3A%2F%2Fprojects.example.test%2F'), { timeout: 3000 });
       expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/auth/login', '/api/auth/2fa/setup', '/api/auth/2fa/confirm', '/api/security-alert']);
       vi.unstubAllGlobals();
     });
@@ -168,7 +168,7 @@ describe('MAIR-811 F5 journey: sign in with a passkey from the sign-in card', ()
     const navigate = vi.fn();
     render(<Login redirectUrl="https://projects.example.test/" navigate={navigate} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Se connecter avec une passkey' }));
-    await waitFor(() => expect(navigate).toHaveBeenCalledWith('https://projects.example.test/'));
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/api/auth/handoff?redirect=https%3A%2F%2Fprojects.example.test%2F'));
     const called = fetchMock.mock.calls.map(([url]) => url);
     // One challenge when the card loads (is the passkey available?) and a fresh single-use one for the click.
     // MAIR-773: then the pending security alert of the account (none here).

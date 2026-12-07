@@ -2,6 +2,7 @@
 
 import { checkNewPassword } from "@mairie360/lib-components/shared";
 import { confirmationFieldError, emailFieldError, focusField, PASSWORD_REQUIRED_MESSAGE } from "../../lib/password-recovery-validation";
+import { sessionHandoffPath } from "../../lib/session-handoff-path";
 import { FormEvent, useRef, useState } from "react";
 import { shouldOfferPasskey, type PasskeyOfferFlags } from "./components/PasskeyOffer";
 import type { SetupPolicy } from "./components/SecureAccountStep";
@@ -55,11 +56,12 @@ export function useLoginForm({ redirectUrl, navigate }: LoginFormOptions) {
   const signInPassword = useRef("");
   const [passkeyProof, setPasskeyProof] = useState("");
 
+  // The session cookies are host-only: the front gets its own session through Login's handoff route.
   const redirectAfterLogin = () => {
     signInPassword.current = "";
     setPasskeyProof("");
     if (redirectUrl) {
-      navigate(redirectUrl);
+      navigate(sessionHandoffPath(redirectUrl));
     }
   };
 

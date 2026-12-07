@@ -51,7 +51,7 @@ describe("Login form", () => {
     expect(navigate).not.toHaveBeenCalled();
     fetchMock.mockResolvedValueOnce(authResponse({ success: true }));
     await user.click(screen.getByRole("button", { name: "Se connecter" }));
-    await waitFor(() => expect(navigate).toHaveBeenCalledExactlyOnceWith(requestedFront));
+    await waitFor(() => expect(navigate).toHaveBeenCalledExactlyOnceWith(`/api/auth/handoff?${new URLSearchParams({ redirect: requestedFront })}`));
     // The second sign-in, then its pending security alert (MAIR-773).
     expect(fetchMock).toHaveBeenCalledTimes(3);
   });
@@ -152,7 +152,7 @@ describe("Login form", () => {
     expect(navigate).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "Se connecter" }));
 
-    await waitFor(() => expect(navigate).toHaveBeenCalledExactlyOnceWith(requestedFront));
+    await waitFor(() => expect(navigate).toHaveBeenCalledExactlyOnceWith(`/api/auth/handoff?${new URLSearchParams({ redirect: requestedFront })}`));
     expect(screen.getByRole("status").textContent).toBe("Connexion réussie.");
   });
 
@@ -180,7 +180,7 @@ describe("Login form", () => {
     await user.clear(confirmation);
     await user.type(confirmation, "updated-test-password-1");
     await user.click(screen.getByRole("button", { name: "Modifier le mot de passe" }));
-    await waitFor(() => expect(navigate).toHaveBeenCalledExactlyOnceWith(requestedFront));
+    await waitFor(() => expect(navigate).toHaveBeenCalledExactlyOnceWith(`/api/auth/handoff?${new URLSearchParams({ redirect: requestedFront })}`));
 
     expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
       "/api/auth/login",
