@@ -129,6 +129,7 @@ for (const mode of modes) {
       ['/reset-password?token=isolated-test-token', 'Réinitialiser le mot de passe | Mairie360', 'Réinitialiser le mot de passe', 'reset-password'],
       ['/mentions-legales', 'Mentions légales | Mairie360', 'Mentions légales', 'legal-notice'],
       ['/confidentialite', 'Politique de confidentialité | Mairie360', 'Politique de confidentialité', 'privacy-policy'],
+      ['/accessibilite', 'Déclaration d’accessibilité | Mairie360', 'Déclaration d’accessibilité', 'accessibility-statement'],
     ]) {
       test(`${state} page initial state`, async ({ page, frontend }, info) => {
         await page.goto(`${frontend.origin}${path}`);

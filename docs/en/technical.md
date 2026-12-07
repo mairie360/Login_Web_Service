@@ -257,3 +257,10 @@ passed by the Devops/Deploiment chart (mairie's identity, publication director, 
 periods and subprocessors decided in `compliance/<org>/`). One image serves every mairie; a missing
 value is shown as "À compléter par la mairie", never invented. Every page of this front links to
 both (layout footer); the other fronts link to them through `LOGIN_FRONT_URL`.
+
+`/accessibilite` is the accessibility statement (art. 47 of law 2005-102, RGAA), public as well and
+read from the `accessibility` block of `LEGAL_CONFIG`: `status` (`full`, `partial` or `none`),
+`rate` (0 to 100), `date`, `contact` and `nonCompliant` (list of contents not yet accessible). An
+unknown or missing status is `none` ("non conforme"), the law's answer without an audit; the other
+missing values are shown as "À compléter par la mairie". The footer of every page shows
+« Accessibilité : <status> » (lib `Footer` `accessibility` prop) linking to it.
