@@ -58,7 +58,7 @@ describe('MAIR-811 F8 passkey offer after a password sign-in', () => {
   });
 
   it('shows the offer of the mockup: three benefits, create, later, never on this device', async () => {
-    render(<PasskeyOffer onDone={vi.fn()} />);
+    render(<PasskeyOffer onDone={vi.fn()} currentPassword="Signed-in-password-1" />);
     expect(await screen.findByRole('heading', { name: 'Connectez-vous plus vite avec une passkey' })).toBeTruthy();
     expect(screen.getAllByRole('listitem')).toHaveLength(3);
     expect(screen.getByText('Inutilisable sur un faux site qui imiterait Mairie 360.')).toBeTruthy();
@@ -70,12 +70,12 @@ describe('MAIR-811 F8 passkey offer after a password sign-in', () => {
 
   it('« Plus tard » opens the module and will propose again; « Ne plus me le proposer » is remembered on this device', async () => {
     const onDone = vi.fn();
-    const { unmount } = render(<PasskeyOffer onDone={onDone} />);
+    const { unmount } = render(<PasskeyOffer onDone={onDone} currentPassword="Signed-in-password-1" />);
     fireEvent.click(await screen.findByRole('button', { name: 'Plus tard' }));
     expect(onDone).toHaveBeenCalledTimes(1);
     expect(isPasskeyOfferDismissed()).toBe(false);
     unmount();
-    render(<PasskeyOffer onDone={onDone} />);
+    render(<PasskeyOffer onDone={onDone} currentPassword="Signed-in-password-1" />);
     fireEvent.click(await screen.findByRole('button', { name: 'Ne plus me le proposer sur cet appareil' }));
     expect(onDone).toHaveBeenCalledTimes(2);
     expect(isPasskeyOfferDismissed()).toBe(true);
@@ -83,11 +83,13 @@ describe('MAIR-811 F8 passkey offer after a password sign-in', () => {
 
   it('creates the passkey, then proposes the manager as its name and saves the one kept', async () => {
     const onDone = vi.fn();
-    render(<PasskeyOffer onDone={onDone} />);
+    render(<PasskeyOffer onDone={onDone} currentPassword="Signed-in-password-1" />);
     fireEvent.click(await screen.findByRole('button', { name: 'Créer une passkey' }));
     expect(await screen.findByRole('heading', { name: 'Passkey enregistrée' })).toBeTruthy();
     expect(create).toHaveBeenCalledTimes(1);
     expect(create.mock.calls[0][0].mediation).toBeUndefined();
+    // MAIR-1286: the password of the sign-in goes with the request of the creation options.
+    expect(bodyOf('/api/passkeys/options')).toEqual({ currentPassword: 'Signed-in-password-1' });
     expect(bodyOf('/api/passkeys').label).toBe(PROVISIONAL_LABEL);
     expect(bodyOf('/api/passkeys').credential.rawId).toBe('AQI');
     expect(screen.getByText('Elle est enregistrée dans Gestionnaire de mots de passe Google. Utilisez-la à votre prochaine connexion.')).toBeTruthy();
@@ -101,7 +103,7 @@ describe('MAIR-811 F8 passkey offer after a password sign-in', () => {
 
   it('an unknown manager leaves the name to type, and an empty name is refused before any call', async () => {
     routes['/api/passkeys'] = () => reply(201, { id: 7, label: PROVISIONAL_LABEL, provider: null });
-    render(<PasskeyOffer onDone={vi.fn()} />);
+    render(<PasskeyOffer onDone={vi.fn()} currentPassword="Signed-in-password-1" />);
     fireEvent.click(await screen.findByRole('button', { name: 'Créer une passkey' }));
     expect(await screen.findByText('Utilisez-la à votre prochaine connexion.')).toBeTruthy();
     expect(screen.getByLabelText(/Nom de la passkey/).value).toBe('');
@@ -112,7 +114,7 @@ describe('MAIR-811 F8 passkey offer after a password sign-in', () => {
 
   it('closing the browser window is silent; a refused creation is told in French', async () => {
     create.mockRejectedValueOnce(new DOMException('closed', 'NotAllowedError'));
-    render(<PasskeyOffer onDone={vi.fn()} />);
+    render(<PasskeyOffer onDone={vi.fn()} currentPassword="Signed-in-password-1" />);
     fireEvent.click(await screen.findByRole('button', { name: 'Créer une passkey' }));
     await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
     expect(screen.queryByRole('alert')).toBeNull();
@@ -125,7 +127,7 @@ describe('MAIR-811 F8 passkey offer after a password sign-in', () => {
   it('a name the API refuses keeps the screen with its message', async () => {
     routes['/api/passkeys/name'] = () => reply(502, { message: 'Le service de connexion est indisponible. Veuillez réessayer.' });
     const onDone = vi.fn();
-    render(<PasskeyOffer onDone={onDone} />);
+    render(<PasskeyOffer onDone={onDone} currentPassword="Signed-in-password-1" />);
     fireEvent.click(await screen.findByRole('button', { name: 'Créer une passkey' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Continuer' }));
     expect(await screen.findByText('Le service de connexion est indisponible. Veuillez réessayer.')).toBeTruthy();
@@ -135,7 +137,7 @@ describe('MAIR-811 F8 passkey offer after a password sign-in', () => {
   it('a browser that creates the passkey by itself opens the module without the offer, named after its manager', async () => {
     stubBrowser({ conditionalCreate: true });
     const onDone = vi.fn();
-    render(<PasskeyOffer onDone={onDone} />);
+    render(<PasskeyOffer onDone={onDone} currentPassword="Signed-in-password-1" />);
     expect(screen.getByText('Ouverture de votre module…')).toBeTruthy();
     await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
     expect(create.mock.calls[0][0].mediation).toBe('conditional');
@@ -147,9 +149,18 @@ describe('MAIR-811 F8 passkey offer after a password sign-in', () => {
     stubBrowser({ conditionalCreate: true });
     create.mockRejectedValueOnce(new DOMException('declined', 'NotAllowedError'));
     const onDone = vi.fn();
-    render(<PasskeyOffer onDone={onDone} />);
+    render(<PasskeyOffer onDone={onDone} currentPassword="Signed-in-password-1" />);
     expect(await screen.findByRole('heading', { name: 'Connectez-vous plus vite avec une passkey' })).toBeTruthy();
     expect(onDone).not.toHaveBeenCalled();
     await act(async () => {});
+  });
+
+  it('MAIR-1286 a password the API refuses ends on an alert that points to Paramètres, without a ceremony', async () => {
+    routes['/api/passkeys/options'] = () => reply(403, { message: 'Le mot de passe n’a pas pu être vérifié.', reason: 'proof' });
+    render(<PasskeyOffer onDone={vi.fn()} currentPassword="Signed-in-password-1" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Créer une passkey' }));
+    expect(await screen.findByText('Le mot de passe n’a pas pu être vérifié.')).toBeTruthy();
+    expect(screen.getByText('Vous pourrez créer une passkey dans Paramètres, rubrique Sécurité.')).toBeTruthy();
+    expect(create).not.toHaveBeenCalled();
   });
 });
