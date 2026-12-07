@@ -31,8 +31,8 @@ export async function POST(request: NextRequest) {
       signal: AbortSignal.timeout(10_000),
     });
     if (upstreamResponse.status === 429) return tooManyAttempts(upstreamResponse);
-    // The same 403 also means « passkeys not accepted »: only the text of the API tells a refused proof apart.
-    if (upstreamResponse.status === 403 && /current password or the code is incorrect/i.test(await upstreamResponse.clone().text())) {
+    // A wrong proof is a 422; a 403 means the mairie does not accept passkeys.
+    if (upstreamResponse.status === 422) {
       return NextResponse.json({ message: "Le mot de passe n’a pas pu être vérifié.", reason: "proof" }, { status: 403, headers: NO_STORE });
     }
     if (!upstreamResponse.ok) return passkeyRefusal(upstreamResponse.status, "La création de la passkey a échoué. Veuillez réessayer.");

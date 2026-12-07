@@ -82,7 +82,7 @@ test('MAIR-1286 options: a session alone never starts a passkey registration', a
 });
 
 test('MAIR-1286 options: a password the API refuses is told apart from passkeys not accepted', async () => {
-  global.fetch = async () => apiError(403, 'The current password or the code is incorrect.');
+  global.fetch = async () => apiError(422, 'The current password or the code is incorrect.');
   const refused = await options(post('/api/passkeys/options', PROOF));
   assert.equal(refused.status, 403);
   assert.deepEqual(await refused.json(), { message: 'Le mot de passe n’a pas pu être vérifié.', reason: 'proof' });
