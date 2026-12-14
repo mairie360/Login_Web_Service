@@ -1,0 +1,72 @@
+{
+  "$comment": [
+    "MAIR-1406: the modules of the ZAP (security_test.sh) and k6 (performance_test.sh) passes, one fresh stack per module.",
+    "Single source of truth, read by scripts/test-modules.cjs (scripts/test-modules.sh, the selection of both scripts),",
+    ".zap/module-hooks.py (ZAP container) and load-test.js (k6 container). A module takes part in a kind when it has",
+    "that key. `owns` are regexes on the path + query of a URL (Python, Java and JavaScript syntax alike): a URL is",
+    "scanned by the module that owns it, a URL no module owns (Next.js assets, the 404 of the relay) by every module.",
+    "tests/test-modules.test.cjs checks that every page and route of src/app belongs to exactly one module."
+  ],
+  "modules": {
+    "sign-in": {
+      "description": "Sign-in page and the steps it hosts: password, first-connection change, second factor, passkeys, unusual activity, plus the probes the relay serves",
+      "owns": [
+        "^/(\\?.*)?$",
+        "^/api/auth/(login|login/2fa|force-change-password|force_change_password)(\\?.*)?$",
+        "^/api/auth/(2fa|passkey)([/?].*)?$",
+        "^/api/(passkeys|security-alert)([/?].*)?$",
+        "^/(health|ready)(\\?.*)?$"
+      ],
+      "zap": {
+        "entry": "/",
+        "seeds": []
+      },
+      "k6": {
+        "reads": [
+          { "group": "pages", "endpoint": "page", "path": "/", "check": "page / 200" },
+          { "group": "health", "endpoint": "health", "path": "/health", "check": "health 200" },
+          { "group": "readiness", "endpoint": "ready", "path": "/ready", "check": "/ready 200" }
+        ],
+        "writes": true
+      }
+    },
+    "recovery": {
+      "description": "Forgotten password and password reset",
+      "owns": [
+        "^/(forgot-password|reset-password)(\\?.*)?$",
+        "^/api/auth/(forgot-password|reset-password)(\\?.*)?$"
+      ],
+      "zap": {
+        "entry": "/forgot-password",
+        "seeds": ["/forgot-password", "/reset-password?token=invalid-scan-token"]
+      },
+      "k6": {
+        "reads": [
+          {
+            "group": "pages",
+            "endpoint": "page",
+            "path": "/forgot-password",
+            "check": "page /forgot-password 200",
+            "contains": "Email professionnel"
+          },
+          {
+            "group": "pages",
+            "endpoint": "page",
+            "path": "/reset-password?token=invalid-load-test-token",
+            "check": "page /reset-password 200",
+            "contains": "Demander un nouveau lien"
+          }
+        ],
+        "writes": false
+      }
+    },
+    "legal": {
+      "description": "Legal notice and privacy policy",
+      "owns": ["^/(mentions-legales|confidentialite)(\\?.*)?$"],
+      "zap": {
+        "entry": "/mentions-legales",
+        "seeds": ["/mentions-legales", "/confidentialite"]
+      }
+    }
+  }
+}

@@ -15,6 +15,7 @@ coverage
 .zap
 docker-compose-*.yml
 load-test.js
+test-modules.json
 init-test.sql
 security_test.sh
 performance_test.sh

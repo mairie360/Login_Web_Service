@@ -190,7 +190,11 @@ services:
         condition: service_healthy
     volumes:
       - ./load-test.js:/load-test.js:ro
+      # MAIR-1406: the modules (requests of each k6 pass), read by load-test.js.
+      - ./test-modules.json:/test-modules.json:ro
     environment:
+      # Module of this pass (performance_test.sh sets it, one fresh stack per module); empty: one pass over every module.
+      K6_MODULE: ${K6_MODULE:-}
       BASE_URL: http://login-front:5000
       # k6 cannot sign Ed25519: the token is signed by stack_secrets.sh (sub=2, like Core signs it).
       ACCESS_TOKEN: ${ACCESS_TOKEN:?ACCESS_TOKEN is signed by stack_secrets.sh, run ./performance_test.sh}
