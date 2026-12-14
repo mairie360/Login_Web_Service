@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { UnusualActivity } from './UnusualActivity';
 import { acknowledgeAlert, fetchPendingAlert, maskIpAddress } from './security-alert';
+import { flushAnnouncements } from "@tests/component/announcements";
 
 const alert = (level) => ({
   id: 12,
@@ -27,8 +28,9 @@ describe('MAIR-773 UnusualActivity', () => {
     expect([handlers.onContinue.mock.calls.length, handlers.onNotMe.mock.calls.length]).toEqual([1, 1]);
   });
 
-  it('a possible use: warning alert and « C’était moi »; the actions wait while the alert is marked read', () => {
+  it('a possible use: warning alert and « C’était moi »; the actions wait while the alert is marked read', async () => {
     render(<UnusualActivity {...props({ alert: alert('possible'), isContinuing: true })} />);
+    await flushAnnouncements();
     expect(screen.getByText('Votre session a été utilisée depuis une autre connexion, peut-être vous après un changement de réseau.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Ce n’était pas moi : changer mon mot de passe' }).disabled).toBe(true);
     expect(screen.getByRole('button', { name: /C’était moi, continuer/ })).toBeTruthy();
