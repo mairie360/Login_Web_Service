@@ -44,6 +44,8 @@ Les écrans affichés juste après une connexion appellent l’API avec la sessi
 
 Une réinitialisation de mot de passe sur un compte qui a, ou doit enrôler, un second facteur reçoit un `202` de l’API : le mot de passe est changé mais aucune session n’est ouverte. `/api/auth/reset-password` répond alors `{ success: true, signInRequired: true }` sans aucun cookie, et la page envoie l’agent vers la connexion, qui déroule la seconde étape avec le nouveau mot de passe.
 
+Un nouveau mot de passe utilisé récemment (l’actuel ou l’un des cinq derniers) est refusé par l’API avec `409 text/plain` `password_reused: …` sur `force_change_password` et `reset_password` (MAIR-1417). `/api/auth/force-change-password` et `/api/auth/reset-password` répondent `409 { message: "Ce mot de passe a déjà été utilisé, choisissez-en un nouveau." }` : le jeton à usage unique n’est pas consommé, donc le cookie `passwordChangeToken` est conservé, aucun `restartLogin` n’est envoyé et le lien de réinitialisation reste valable. Les deux écrans affichent ce seul message et gardent la saisie ; un autre `409` garde le message générique.
+
 Le proxy générique lit le contrat OpenAPI versionné et ne relaie que les sondes de l’API (`/health`, `/ready`, voir plus bas). Il filtre les en-têtes de transport, désactive le cache et ne suit pas les redirections. Son délai maximal est de 15 secondes.
 
 ## Données et persistance

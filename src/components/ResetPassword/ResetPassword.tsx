@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useRef, useState } from "react";
-import { confirmationFieldError, focusField, PASSWORD_POLICY_MESSAGE, PASSWORD_REFUSED_TITLE, RESET_DONE_DESCRIPTION, RESET_DONE_TITLE, RESET_EXPIRED_DESCRIPTION, RESET_EXPIRED_TITLE, RESET_TOKEN_PATTERN } from '../../lib/password-recovery-validation';
+import { confirmationFieldError, focusField, PASSWORD_POLICY_MESSAGE, PASSWORD_REFUSED_TITLE, PASSWORD_REUSED_MESSAGE, RESET_DONE_DESCRIPTION, RESET_DONE_TITLE, RESET_EXPIRED_DESCRIPTION, RESET_EXPIRED_TITLE, RESET_TOKEN_PATTERN } from '../../lib/password-recovery-validation';
 import { checkNewPassword } from '@mairie360/lib-components/shared';
 import { BackButton, Body, Button, ErrorAlert, LinkButton, NewPasswordField, PageTitle, PasswordField, SuccessAlert } from '@mairie360/lib-components/primitives';
 import RecoveryLayout from '../RecoveryLayout';
@@ -57,6 +57,8 @@ function ResetPasswordForm({ token, redirectUrl, navigate = navigateToFront }: P
       if (!current()) return;
       if (!response.ok || result?.success !== true) {
         if (response.status === 401 || response.status === 403) { setExpired(true); setPassword(""); setConfirmation(""); }
+        // MAIR-1417: the link stays usable and the input stays on the screen: the agent chooses another password.
+        else if (response.status === 409 && result?.message === PASSWORD_REUSED_MESSAGE) setError(PASSWORD_REUSED_MESSAGE);
         else if (response.status === 400) { setError(PASSWORD_REFUSED_TITLE); setErrorDescription(PASSWORD_POLICY_MESSAGE); }
         else setError(response.status === 429 ? "Trop de demandes. Veuillez réessayer plus tard." : "Le mot de passe n’a pas pu être modifié. Veuillez réessayer.");
         return;

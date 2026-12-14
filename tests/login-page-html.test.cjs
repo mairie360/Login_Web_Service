@@ -753,6 +753,46 @@ test('a first connection without a requested page ends on Dashboard', async () =
   assert.deepEqual(window.location.assigned, ['https://dashboard.mairie.test/']);
 });
 
+// MAIR-1417: the API refuses a password used recently with a 409 `password_reused` and keeps the one-time token.
+test('MAIR-1417 a reused first password shows its own message, keeps the screen, the input and the token, then a new one signs in', async () => {
+  let logins = 0;
+  let changes = 0;
+  api.on('POST', LOGIN, () => (logins++ === 0 ? firstConnection() : sessionReply('fresh-access-token')));
+  api.on('POST', FORCE_CHANGE, () => (changes++ === 0
+    ? apiError(409, 'password_reused: this password was used recently, choose a new one.')
+    : { status: 200 }));
+  await renderLogin();
+  await typeInto('email', 'alice@mairie.test');
+  await typeInto('password', 'temporary');
+  await submit();
+  await view.waitFor((current) => current.includes('Nouveau mot de passe'));
+  await typeInto('new-password', 'N3w-secret-pass');
+  await typeInto('new-password-confirmation', 'N3w-secret-pass');
+  await submit();
+  const refused = await view.waitFor((current) => current.includes('déjà été utilisé'));
+
+  assertErrorMessage(refused, 'Ce mot de passe a déjà été utilisé, choisissez-en un nouveau.');
+  assert.match(refused, /<h1[^>]*>Nouveau mot de passe<\/h1>/);
+  for (const id of ['new-password', 'new-password-confirmation']) {
+    const [input] = view.hostElements((props) => props.id === id);
+    assert.equal(input.props.value, 'N3w-secret-pass');
+  }
+  assert.equal(front.cookies.get('passwordChangeToken'), '00000000-0000-4000-8000-000000000001', 'the one-time token is kept for a retry');
+  assert.equal(front.cookies.get('accessToken'), undefined);
+  assert.deepEqual(window.location.assigned, []);
+
+  await typeInto('new-password', 'An0ther-secret-pass');
+  await typeInto('new-password-confirmation', 'An0ther-secret-pass');
+  await submit();
+  await view.waitFor((current) => current.includes('Connexion réussie.'));
+  assert.deepEqual(api.calls(FORCE_CHANGE, 'POST').map((call) => call.body), [
+    { new_password: 'N3w-secret-pass', token: '00000000-0000-4000-8000-000000000001' },
+    { new_password: 'An0ther-secret-pass', token: '00000000-0000-4000-8000-000000000001' },
+  ]);
+  assert.equal(front.cookies.get('accessToken'), 'fresh-access-token');
+  assert.deepEqual(window.location.assigned, ['https://dashboard.mairie.test/']);
+});
+
 test('an unreachable API is rendered as the unavailable-service message', async () => {
   api.on('POST', LOGIN, { dropConnection: true });
   await renderLogin();

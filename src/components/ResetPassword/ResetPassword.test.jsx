@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { PASSWORD_POLICY_MESSAGE } from '@/lib/password-recovery-validation';
+import { PASSWORD_POLICY_MESSAGE, PASSWORD_REUSED_MESSAGE } from '@/lib/password-recovery-validation';
 import ResetPassword from './ResetPassword';
 import source from './ResetPassword.tsx?raw';
 
@@ -36,6 +36,40 @@ describe('ResetPassword', () => {
     await waitFor(() => expect(screen.getByRole('alert').textContent).toBe(`Mot de passe refusé.${PASSWORD_POLICY_MESSAGE}`));
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(screen.getByLabelText('Nouveau mot de passe')).not.toBeNull();
+    vi.unstubAllGlobals();
+  });
+  it('MAIR-1417 a password used recently shows its own message, keeps the input and lets the agent retry with the same link', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(Response.json({ message: PASSWORD_REUSED_MESSAGE }, { status: 409 }))
+      .mockResolvedValueOnce(Response.json({ success: true }));
+    vi.stubGlobal('fetch', fetchMock);
+    const token = crypto.randomUUID();
+    const navigate = vi.fn();
+    render(<ResetPassword token={token} redirectUrl="https://dashboard.example.test/" navigate={navigate} />);
+    fireEvent.change(screen.getByLabelText('Nouveau mot de passe'), { target: { value: 'camille-mairie-2026' } });
+    fireEvent.change(screen.getByLabelText('Confirmer le mot de passe'), { target: { value: 'camille-mairie-2026' } });
+    fireEvent.submit(document.querySelector('form'));
+    await waitFor(() => expect(screen.getAllByRole('alert').map((node) => node.textContent)).toEqual(['Ce mot de passe a déjà été utilisé, choisissez-en un nouveau.']));
+    // The link is not expired: the form stays, with the input, and nothing navigates.
+    expect(screen.getByLabelText('Nouveau mot de passe').value).toBe('camille-mairie-2026');
+    expect(screen.getByLabelText('Confirmer le mot de passe').value).toBe('camille-mairie-2026');
+    expect(screen.getByLabelText('Nouveau mot de passe').disabled).toBe(false);
+    expect(screen.queryByText('Lien invalide ou expiré.')).toBeNull();
+    expect(navigate).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText('Nouveau mot de passe'), { target: { value: 'dominique-mairie-2027' } });
+    fireEvent.change(screen.getByLabelText('Confirmer le mot de passe'), { target: { value: 'dominique-mairie-2027' } });
+    fireEvent.submit(document.querySelector('form'));
+    await waitFor(() => expect(navigate).toHaveBeenCalledExactlyOnceWith('https://dashboard.example.test/'));
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ token, newPassword: 'dominique-mairie-2027' });
+    vi.unstubAllGlobals();
+  });
+  it('MAIR-1417 another 409 keeps the generic message', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ message: 'Le mot de passe n’a pas pu être modifié. Veuillez réessayer.' }, { status: 409 })));
+    render(<ResetPassword token={crypto.randomUUID()} />);
+    fireEvent.change(screen.getByLabelText('Nouveau mot de passe'), { target: { value: 'camille-mairie-2026' } });
+    fireEvent.change(screen.getByLabelText('Confirmer le mot de passe'), { target: { value: 'camille-mairie-2026' } });
+    fireEvent.submit(document.querySelector('form'));
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('Le mot de passe n’a pas pu être modifié. Veuillez réessayer.'));
     vi.unstubAllGlobals();
   });
   it('MAIR-888 F4: no hand-written recovery* class and no 8-character rule is left in the page', () => {
