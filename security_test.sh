@@ -3,12 +3,18 @@
 COMPOSE_FILE="docker-compose-security.yml"
 SERVICE_NAME="security-scan"
 
+# Fresh Ed25519 key pair for this run (MAIR-680): Core signs the session JWTs with it, the other
+# services only get the public key; ACCESS_TOKEN (sub=2, 4 hours) is signed like Core signs it.
+# Nothing is committed.
+# shellcheck source=stack_secrets.sh
+source ./stack_secrets.sh || exit 1
+
 echo "==> [1/4] Démarrage de la stack et lancement du scan ZAP..."
 # TARGET_IMAGE (CI, MAIR-516): test the published front image instead of rebuilding it here.
 # `up --build` would rebuild and retag it locally, so the build is skipped and the image pulled.
 if [ -n "${TARGET_IMAGE:-}" ]; then
   echo "Image sous test : $TARGET_IMAGE (pas de build local)."
-  docker compose -f "$COMPOSE_FILE" up -d --no-build --pull missing
+  docker compose -f "$COMPOSE_FILE" up -d --no-build
 else
   docker compose -f "$COMPOSE_FILE" up -d --build
 fi

@@ -6,10 +6,11 @@ version: 1
 # origin is trustworthy and Chromium sends the Sec-Fetch-Site header the sign-in routes require.
 target: http://localhost:5000
 
-# Same JWT_SECRET as the services of docker-compose-accessibility.yml. The login page is public:
-# no state logs in, the session is only needed by the other fronts.
+# Sessions (MAIR-680): the engine signs an EdDSA accessToken for the user of a state (as:), like Core
+# API, with the run's JWT_PRIVATE_KEY that docker-compose-accessibility.yml hands to the runner
+# (accessibility_test.sh generates the key pair). No secret is committed here.
 session:
-  jwt_secret: b"secret"
+  jwt_timeout: 3600
 
 criteria:
   # Images: the logo (informative). 1.2: no decorative image; 1.4-1.9: no CAPTCHA, chart,
@@ -76,7 +77,7 @@ states:
   - id: login
     route: /
   - id: login-empty-submit
-    description: Form submitted empty (browser validation of the required fields)
+    description: Form submitted empty (the page shows « Renseignez votre email professionnel. » and « Renseignez votre mot de passe. » under the fields, MAIR-1261)
     route: /
     steps:
       - click: { role: button, name: Se connecter }
@@ -85,7 +86,7 @@ states:
     route: /
     steps:
       - fill: { label: Email professionnel, value: inconnu@mairie360.fr }
-      - fill: { label: Mot de passe, value: wrong-password }
+      - fill: { label: Mot de passe, exact: true, value: wrong-password }
       - click: { role: button, name: Se connecter }
       # The request is over when the button reads "Se connecter" again (it shows "Connexion…"
       # meanwhile); the error region (role="alert") exists, empty, from the start.
@@ -95,6 +96,6 @@ states:
     route: /
     steps:
       - fill: { label: Email professionnel, value: rgaa-first@mairie360.fr }
-      - fill: { label: Mot de passe, value: password_template }
+      - fill: { label: Mot de passe, exact: true, value: password_template }
       - click: { role: button, name: Se connecter }
       - wait_for: { label: Nouveau mot de passe }

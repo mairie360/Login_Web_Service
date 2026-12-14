@@ -45,3 +45,10 @@ test('recovery pages prevent query-token referrer leakage and caching', () => {
     assert.doesNotMatch([...response.headers].map(String).join(' '), /disposable-token/);
   }
 });
+
+// MAIR-1268: the ZAP baseline of this front failed on "CSP: Wildcard Directive" [10055] because the page
+// policy left worker-src undefined; lib-components 2.14.1 declares it.
+test('MAIR-1268 every page declares worker-src so ZAP sees no wildcard directive', () => {
+  const csp = middleware(pageRequest()).headers.get('content-security-policy');
+  assert.match(csp, /(^|; )worker-src 'self'(;|$)/);
+});

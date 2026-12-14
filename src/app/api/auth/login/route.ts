@@ -1,34 +1,35 @@
-import type { LoginView, PostAuthLogin412 } from '@mairie360/bff-user-openapi/model';
+import type { LoginView, LoginFirstConnectionResponseView } from '@mairie360/auth-api-openapi/model';
 import { NextRequest, NextResponse } from "next/server";
-import { bffUserOperations, bffUserUrl, configuredBffUrl } from "../../../../lib/bff-user";
+import { authApiOperations, authApiUrl, configuredAuthApiUrl } from "../../../../lib/auth-api";
 import { trustedClientIpHeaders } from "../../../../lib/trusted-client-ip";
 import { rejectUnsafeAuthRequest } from "../../../../lib/auth-request";
 import { createAuthSessionResponse } from "../../../../lib/auth-session";
-import { readBffCookieSession } from "../../../../lib/bff-session-cookies";
+import { readPasskeyOffer } from "../../../../lib/passkey-offer";
+import { readAuthApiSession } from "../../../../lib/auth-api-session";
+import { setTwoFactorSetupToken, setTwoFactorToken } from "../../../../lib/two-factor-token";
 
 type LoginBody = {
   email?: unknown;
   password?: unknown;
 };
 
-type FirstConnectionResponse = Partial<PostAuthLogin412>;
+type FirstConnectionResponse = Partial<LoginFirstConnectionResponseView>;
 
 const PASSWORD_CHANGE_TOKEN_MAX_AGE = 10 * 60;
 
-// Même règle que `z.email()` du LoginViewSchema de BFF User (le format email n'est pas conservé par la
-// sortie orval du paquet publié) : une adresse invalide n'est jamais envoyée au BFF.
+// The e-mail format is not kept by the orval output of the published package: an address that does not look
+// like one is never sent to the API.
 const EMAIL_PATTERN =
   /^(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$/;
 
-// Les messages d'erreur de BFF User sont techniques et en anglais (« Upstream service error », texte
-// brut de Core API) : l'interface affiche ses propres messages selon le statut.
+// The refusals of the API are plain technical English: the interface shows its own messages, chosen by status.
 function getErrorMessage(status: number) {
   if (status === 400) {
     return "Les informations saisies sont invalides.";
   }
 
   if (status === 401) {
-    return "Email ou mot de passe incorrect.";
+    return "Identifiants incorrects.";
   }
 
   if (status === 412) {
@@ -56,18 +57,21 @@ async function readResponseBody(response: Response): Promise<unknown> {
   }
 }
 
-function getAuthorizationToken(response: Response) {
-  const authorization = response.headers.get("authorization");
-
-  if (!authorization) {
-    return null;
-  }
-
-  const match = authorization.match(/^Bearer\s+(.+)$/i);
-
-  return match?.[1] ?? null;
+function getSecondStepToken(body: unknown, status: "2fa_required" | "2fa_setup_required" = "2fa_required") {
+  if (typeof body !== "object" || body === null) return null;
+  const { status: kind, token } = body as { status?: unknown; token?: unknown };
+  return kind === status && typeof token === "string" && token ? token : null;
 }
 
+/** What the administrator allows, carried by `2fa_setup_required`: three booleans, or nothing when the API sends none. */
+function getSetupPolicy(body: unknown) {
+  const policy = typeof body === "object" && body !== null ? (body as { policy?: unknown }).policy : undefined;
+  if (typeof policy !== "object" || policy === null) return undefined;
+  const { totp_allowed: totp, passkey_allowed: passkey, backup_codes_allowed: backupCodes } = policy as Record<string, unknown>;
+  return typeof totp === "boolean" && typeof passkey === "boolean" && typeof backupCodes === "boolean"
+    ? { totp, passkey, backupCodes }
+    : undefined;
+}
 
 function getPasswordChangeToken(body: unknown) {
   if (typeof body !== "object" || body === null) {
@@ -77,17 +81,6 @@ function getPasswordChangeToken(body: unknown) {
   const { token } = body as FirstConnectionResponse;
 
   return typeof token === "string" && token ? token : null;
-}
-
-// Protocole publié jusqu'à bff-user-openapi 0.5.0 (AuthTokenResponse) : le refresh token était dans le corps
-// et le JWT dans l'en-tête Authorization. Le contrat courant ne livre plus les jetons que par cookies
-// (readBffCookieSession) ; cette lecture ne sert qu'aux réponses sans cookie de session.
-type LegacyAuthTokenResponse = { refresh_token?: unknown };
-
-function getRefreshToken(body: unknown) {
-  if (typeof body !== "object" || body === null) return null;
-  const { refresh_token: token } = body as LegacyAuthTokenResponse;
-  return typeof token === "string" && token.length > 0 && token.trim() === token ? token : null;
 }
 
 export async function POST(request: NextRequest) {
@@ -122,7 +115,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  if (!configuredBffUrl()) {
+  if (!configuredAuthApiUrl()) {
     return NextResponse.json(
       { message: "Le service de connexion n’est pas configuré." },
       { status: 503, headers: { "Cache-Control": "no-store" } },
@@ -138,7 +131,7 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const upstreamResponse = await fetch(bffUserUrl(bffUserOperations.getPostAuthLoginUrl()), {
+    const upstreamResponse = await fetch(authApiUrl(authApiOperations.getLoginUrl()), {
       method: "POST",
       headers: {
         Accept: "application/json",
@@ -148,7 +141,7 @@ export async function POST(request: NextRequest) {
       body: JSON.stringify({
         email,
         password,
-        // LoginView (bff-user-openapi) impose device_info non vide.
+        // The device recorded with the session: the browser's User-Agent.
         device_info: request.headers.get("user-agent") || "Navigateur inconnu",
       } satisfies LoginView),
       cache: "no-store",
@@ -177,42 +170,39 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    // Protected account: correct password, no session; the login token never leaves the server.
+    if (upstreamResponse.status === 202 && getSecondStepToken(upstreamBody)) {
+      const response = NextResponse.json({ requiresTwoFactor: true }, { headers: { "Cache-Control": "no-store" } });
+      setTwoFactorToken(response, getSecondStepToken(upstreamBody) as string);
+      return response;
+    }
+
+    // Correct password, but the instance requires a second factor and the account has none: the agent enrols
+    // one before any session. The enrolment token stays on the server.
+    if (upstreamResponse.status === 202 && getSecondStepToken(upstreamBody, "2fa_setup_required")) {
+      const policy = getSetupPolicy(upstreamBody);
+      const response = NextResponse.json({ requiresTwoFactorSetup: true, ...(policy ? { policy } : {}) }, { headers: { "Cache-Control": "no-store" } });
+      setTwoFactorSetupToken(response, getSecondStepToken(upstreamBody, "2fa_setup_required") as string);
+      return response;
+    }
+
     if (!upstreamResponse.ok) {
       return NextResponse.json(
-        { message: getErrorMessage(upstreamResponse.status) },
+        // MAIR-1261: the mock-up's refused sign-in is « Identifiants incorrects. » with its hint as description (F1).
+        { message: getErrorMessage(upstreamResponse.status), ...(upstreamResponse.status === 401 ? { description: "Vérifiez votre email et votre mot de passe." } : {}) },
         { status: upstreamResponse.status },
       );
     }
 
-    const cookieSession = readBffCookieSession(upstreamResponse);
-    if (cookieSession && (typeof upstreamBody !== "object" || upstreamBody === null || !("message" in upstreamBody) || typeof upstreamBody.message !== "string")) {
-      return NextResponse.json(
-        { message: "Le service de connexion a renvoyé une réponse invalide." },
-        { status: 502, headers: { "Cache-Control": "no-store" } },
-      );
-    }
-    const accessToken = cookieSession === undefined
-      ? getAuthorizationToken(upstreamResponse)
-      : cookieSession?.accessToken;
-
-    if (!accessToken) {
-      return NextResponse.json(
-        { message: "Le service de connexion a renvoyé une réponse invalide." },
-        { status: 502 },
-      );
-    }
-
-    const refreshToken = cookieSession === undefined
-      ? getRefreshToken(upstreamBody)
-      : cookieSession?.refreshToken;
-    if (!refreshToken) {
+    const session = readAuthApiSession(upstreamResponse, upstreamBody);
+    if (!session) {
       return NextResponse.json(
         { message: "Le service de connexion a renvoyé une réponse invalide." },
         { status: 502, headers: { "Cache-Control": "no-store" } },
       );
     }
 
-    return createAuthSessionResponse(accessToken, refreshToken, cookieSession?.maxAge);
+    return createAuthSessionResponse(session.accessToken, session.refreshToken, undefined, readPasskeyOffer(upstreamBody));
   } catch (error) {
     const timedOut = error instanceof Error && error.name === "TimeoutError";
 

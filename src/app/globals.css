@@ -3,9 +3,9 @@
 
 @source "../../node_modules/@mairie360/lib-components/dist/";
 
-/* Preserve the reference form scale without loading demo preferences or AppShell. */
+/* MAIR-1261: the artifacts keep the browser root size (16 px); 17 px made every rem-based block 6 % larger. */
 html {
-  font-size: 17px;
+  font-size: 16px;
 }
 
 :root {
@@ -19,13 +19,6 @@ html {
   --font-sans: var(--font-geist-sans), system-ui, sans-serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
-
 body {
   background: var(--background);
   color: var(--foreground);
@@ -34,4 +27,10 @@ body {
 
 input, textarea {
   color: var(--foreground);
+}
+
+/* MAIR-1102: the lib paints every `main` with the page background (body.mairie-ui main); on the public pages
+   the page background is the body's, so the PublicBackdrop ribbons drawn behind `main` stay visible. */
+body.mairie-ui main.login-page {
+  background: transparent;
 }

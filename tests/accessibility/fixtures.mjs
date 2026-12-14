@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 const repository = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 export const destination = 'http://127.0.0.1:5118/dashboard';
 export const credentials = { email: 'agent@example.invalid', password: 'isolated-test-password' };
-export const updatedPassword = 'isolated-updated-password';
+export const updatedPassword = 'isolated-updated-password-1';
 const expectedResourceErrors = new WeakMap();
 export const modes = [
   { name: 'desktop', width: 1280, height: 720, zoom: 1 },
@@ -116,6 +116,16 @@ export const test = base.extend({
       problems.push({ type: 'unexpected-network', method: request.method(), url: request.url() });
       return route.abort();
     });
+    // The sign-in card asks for a passkey challenge as soon as it is shown (mock-up F5): a fixed one, never a real ceremony.
+    await page.route(`${frontend.origin}/api/auth/passkey/options`, (route) => route.fulfill({
+      status: 200,
+      json: { id: 'a11y-ceremony', options: { publicKey: { challenge: 'cTF3MmUzcjQ', rpId: 'localhost', userVerification: 'required', timeout: 60000 } } },
+    }));
+    // Headless Chromium has no authenticator: the autofill ceremony would fail, so the browser reports no conditional mediation
+    // (the passkey button stays, which is what is checked here).
+    await page.addInitScript(() => {
+      if (window.PublicKeyCredential) window.PublicKeyCredential.isConditionalMediationAvailable = async () => false;
+    });
     if (mode.spacing) {
       // Preserve the real nonce CSP. Override only text spacing in the test DOM,
       // including the product's margin utility, without modifying production CSS.
@@ -193,7 +203,7 @@ export async function inspect(page, mode, testInfo, state, title = 'Connexion | 
   await expect(page.locator('header, aside, nextjs-portal')).toHaveCount(0);
   await expect(page.locator('footer')).toHaveCount(1);
   await expect(page.locator('nav')).toHaveCount(1);
-  await expect(page.locator('footer > nav[aria-label="Informations légales"]')).toHaveCount(1);
+  await expect(page.locator('footer > nav[aria-label="Liens du pied de page"]')).toHaveCount(1);
   const metrics = await page.evaluate(() => ({
     width: innerWidth, documentWidth: document.documentElement.scrollWidth,
     dpr: devicePixelRatio, cssZoom: getComputedStyle(document.documentElement).zoom,

@@ -1,66 +1,94 @@
 "use client";
 
-import Image from "next/image";
+import { Divider, LinkButton, PageTitle } from "@mairie360/lib-components/primitives";
+import type { ReactNode } from "react";
+import RecoveryLayout from "../RecoveryLayout";
 import { CredentialsFields } from "./components/CredentialsFields";
 import { LoginFeedback } from "./components/LoginFeedback";
 import { LoginSubmit } from "./components/LoginSubmit";
+import { PasskeyOffer } from "./components/PasskeyOffer";
+import { PasskeySignIn } from "./components/PasskeySignIn";
 import { PasswordChangeFields } from "./components/PasswordChangeFields";
-import { SingleAccountLink } from "./components/SingleAccountLink";
+import { SecureAccountStep } from "./components/SecureAccountStep";
+import { TwoFactorStep } from "./components/TwoFactorStep";
+import { UnusualActivity } from "./components/UnusualActivity";
 import { useLoginForm } from "./use-login-form";
 
 type LoginProps = {
   redirectUrl?: string;
   navigate?: (url: string) => void;
-  resumeSession?: boolean;
-  /** Start of the Keycloak sign-in (MAIR-153), absent when the instance does not configure it. */
-  keycloakLoginUrl?: string;
-  /** Message of a Keycloak sign-in that came back without a session. */
-  initialError?: string;
+  /** Replaces the passkey sign-in (`PasskeySignIn`) under the main action; mostly for tests. */
+  passkeySlot?: ReactNode;
 };
 
 const navigateToFront = (url: string) => window.location.assign(url);
 
-export default function Login({ redirectUrl, navigate = navigateToFront, resumeSession = false, keycloakLoginUrl, initialError = "" }: LoginProps) {
-  const form = useLoginForm({ redirectUrl, navigate, resumeSession, initialError });
+export default function Login({ redirectUrl, navigate = navigateToFront, passkeySlot }: LoginProps) {
+  const form = useLoginForm({ redirectUrl, navigate });
+
+  if (form.unusualAlert) {
+    return (
+      <RecoveryLayout>
+        <UnusualActivity alert={form.unusualAlert} email={form.email} isContinuing={form.isAcknowledging} onContinue={() => void form.continueAfterAlert()} onNotMe={() => void form.notMeAfterAlert()} />
+      </RecoveryLayout>
+    );
+  }
+
+  if (form.isPasskeyOffer) {
+    return (
+      <RecoveryLayout>
+        <PasskeyOffer onDone={form.finishPasskeyOffer} />
+      </RecoveryLayout>
+    );
+  }
+
+  if (form.isTwoFactorSetup) {
+    return (
+      <RecoveryLayout>
+        <SecureAccountStep policy={form.setupPolicy} onSuccess={form.completeTwoFactor} onSessionOver={form.restartAfterExpiredSession} onBack={form.backToCredentials} />
+      </RecoveryLayout>
+    );
+  }
+
+  if (form.isTwoFactor) {
+    return (
+      <RecoveryLayout>
+        <TwoFactorStep onSuccess={form.completePasswordSecondStep} onSessionOver={form.restartAfterExpiredSession} onBack={form.backToCredentials} />
+      </RecoveryLayout>
+    );
+  }
 
   return (
-    <div className="flex w-full flex-col items-center justify-center px-6 py-8">
-      <Image
-        src="/logo.png"
-        alt="Logo Mairie360"
-        width={400}
-        height={104}
-        className="mb-4 max-w-full"
-        priority
-      />
-
+    <RecoveryLayout>
       <form
         // method="post": without JavaScript (robot, JS disabled) a native submission
         // must never place the credentials in the URL.
         method="post"
+        // MAIR-1261: the field rules are shown by the page under each field, as in the mock-up.
+        noValidate
         aria-busy={form.isLoading}
         onSubmit={form.onSubmit}
-        className="flex flex-col items-start gap-4 w-full max-w-md p-6 rounded-2xl border border-[var(--mairie-border)] bg-[var(--mairie-surface)] shadow-[0_20px_25px_-5px_rgba(0,0,0,0.10),0_8px_10px_-6px_rgba(0,0,0,0.10)] [&_input]:!my-0 [&_*]:!mb-0"
+        className="flex w-full flex-col items-stretch gap-4"
       >
-        <h1 className="text-2xl font-bold text-[var(--mairie-text)] !mb-2">
-          {form.isPasswordChange ? "Nouveau mot de passe" : "Connexion"}
-        </h1>
+        <PageTitle>{form.isPasswordChange ? "Nouveau mot de passe" : "Connexion"}</PageTitle>
         {form.isPasswordChange ? (
           <PasswordChangeFields
             password={form.newPassword}
             confirmation={form.newPasswordConfirmation}
+            passwordError={form.passwordError}
+            confirmationError={form.confirmationError}
             disabled={form.isLoading}
             onPasswordChange={form.setNewPassword}
             onConfirmationChange={form.setNewPasswordConfirmation}
           />
         ) : (
-          <CredentialsFields email={form.email} password={form.password} disabled={form.isLoading} onEmailChange={form.setEmail} onPasswordChange={form.setPassword} />
+          <CredentialsFields email={form.email} password={form.password} emailError={form.emailError} passwordError={form.credentialPasswordError} disabled={form.isLoading} onEmailChange={form.setEmail} onPasswordChange={form.setPassword} />
         )}
-        {!form.isPasswordChange && <a href={redirectUrl ? `/forgot-password?redirect=${encodeURIComponent(redirectUrl)}` : "/forgot-password"} className="text-sm text-[var(--mairie-accent)] underline focus-visible:outline-2 focus-visible:outline-offset-2">Mot de passe oublié ?</a>}
-        <LoginFeedback resuming={form.isResuming} error={form.errorMessage} success={form.successMessage} onDismissError={form.dismissError} />
+        {!form.isPasswordChange && <LinkButton label="Mot de passe oublié ?" href={redirectUrl ? `/forgot-password?redirect=${encodeURIComponent(redirectUrl)}` : "/forgot-password"} size="s" className="self-start" />}
+        <LoginFeedback error={form.errorMessage} errorDescription={form.errorDescription} success={form.successMessage} onDismissError={form.dismissError} />
         <LoginSubmit loading={form.isLoading} passwordChange={form.isPasswordChange} />
-        {keycloakLoginUrl && !form.isPasswordChange && <SingleAccountLink href={keycloakLoginUrl} disabled={form.isLoading} />}
+        {!form.isPasswordChange && (passkeySlot ? <><Divider label="ou" />{passkeySlot}</> : <PasskeySignIn onSuccess={form.completeTwoFactor} />)}
       </form>
-    </div>
+    </RecoveryLayout>
   );
 }

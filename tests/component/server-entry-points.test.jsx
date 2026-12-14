@@ -12,7 +12,6 @@ import RootLayout from '@/app/layout';
 import Home from '@/app/page';
 import ForgotPasswordPage, { metadata as forgotMetadata } from '@/app/forgot-password/page';
 import ResetPasswordPage, { metadata as resetMetadata } from '@/app/reset-password/page';
-import LogoutPage from '@/app/logout/page';
 import RecoveryLayout from '@/components/RecoveryLayout';
 
 beforeEach(() => {
@@ -24,15 +23,6 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 const home = search => Home({ searchParams: Promise.resolve(search) });
 
-it('only resumes the validated requested frontend and keeps its query', async () => {
-  const requested = 'https://projects.mairie.test/?project=42';
-  const result = await home({ returnUrl: requested, resumeSession: '1' });
-  expect(result.props.redirectUrl).toBe(requested);
-  expect(result.props.resumeSession).toBe(true);
-  for (const search of [{ redirect: 'https://foreign.test/', resumeSession: '1' }, { redirect: requested }, { redirect: 'https://login.mairie.test/', resumeSession: '1' }]) {
-    expect((await home(search)).props.resumeSession).toBe(false);
-  }
-});
 it('renders an actionable unavailable page when the default destination is missing', async () => {
   vi.stubEnv('DASHBOARD_FRONT_URL', '');
   const html = renderToStaticMarkup(await home({ redirect: ['https://foreign.test/'] }));
@@ -50,20 +40,20 @@ it('recovery pages validate destinations and reject repeated token parameters', 
   expect(repeated.props.redirectUrl).toBe('https://dashboard.mairie.test/');
   expect(forgotMetadata.referrer).toBe('no-referrer');
   expect(resetMetadata.robots).toEqual({ index: false, follow: false });
-  expect(LogoutPage().type.name).toBe('Logout');
 });
 it('the server layout uses validated public appearance cookies and preserves the standalone content', async () => {
   vi.stubEnv('INSTANCE_TIMEZONE', 'Indian/Reunion');
   let tree = await RootLayout({ children: <RecoveryLayout><p>Recovery content</p></RecoveryLayout> });
   let html = renderToStaticMarkup(tree);
-  expect(html).toContain('data-theme="system"');
+  expect(html).toContain('data-theme="light"');
   expect(html).toContain('data-density="normal"');
   expect(html).toContain('Recovery content');
   expect(html).toContain('alt="Logo Mairie360"');
   request.cookies.mairie360_appearance = encodeURIComponent(JSON.stringify({ v: 1, theme: 'dark', density: 'compact', font_family: 'Arial' }));
   tree = await RootLayout({ children: <span>Retained child</span> });
   html = renderToStaticMarkup(tree);
-  expect(html).toContain('data-theme="dark"');
+  // MAIR-933: the product fronts are always light, a legacy theme in the cookie is ignored.
+  expect(html).toContain('data-theme="light"');
   expect(html).toContain('data-density="compact"');
   expect(html).toContain('Retained child');
 });

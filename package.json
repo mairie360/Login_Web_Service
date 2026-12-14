@@ -26,8 +26,9 @@
     "e2e": "npm --prefix e2e test"
   },
   "dependencies": {
-    "@mairie360/bff-user-openapi": "1.1.0",
-    "@mairie360/lib-components": "1.0.3",
+    "@mairie360/auth-api-openapi": "0.0.0-dev-6743092",
+    "@mairie360/lib-components": "2.15.1",
+    "lucide-react": "1.46.0",
     "next": "16.4.3",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
@@ -43,6 +44,7 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.0",
+    "@jridgewell/trace-mapping": "0.3.31",
     "@playwright/test": "1.64.1",
     "@tailwindcss/postcss": "^4",
     "@testing-library/react": "16.3.3",
@@ -61,7 +63,6 @@
     "tailwindcss": "^4",
     "typescript": "^5",
     "vitest": "5.0.5",
-    "zod": "file:vendor/zod",
-    "@jridgewell/trace-mapping": "0.3.31"
+    "zod": "file:vendor/zod"
   }
 }

@@ -18,22 +18,25 @@ for (const mode of modes) {
         await page.keyboard.press('Tab');
         await expect(page.getByLabel('Mot de passe', { exact: true })).toBeFocused();
         await page.keyboard.press('Tab');
+        await expect(page.getByRole('button', { name: 'Afficher le mot de passe' })).toBeFocused();
+        await page.keyboard.press('Tab');
         await expect(page.getByRole('link', { name: 'Mot de passe oublié ?' })).toBeFocused();
         await page.keyboard.press('Tab');
-        await expect(page.getByRole('button', { name: 'Se connecter' })).toBeFocused();
+        await expect(page.getByRole('button', { name: 'Se connecter', exact: true })).toBeFocused();
         await page.keyboard.press('Enter');
         await expect(page.getByLabel('Email professionnel')).toBeFocused();
-        expect(await page.getByLabel('Email professionnel').evaluate((input) => input.validity.valueMissing)).toBe(true);
+        await expect(page.getByLabel('Email professionnel')).toHaveAttribute('aria-invalid', 'true');
+        await expect(page.getByRole('main').getByRole('alert').first()).toHaveText('Renseignez votre email professionnel.');
         expect(calls).toEqual([]);
         await enterCredentials(page);
-        await page.getByRole('button', { name: 'Se connecter' }).press('Enter');
+        await page.getByRole('button', { name: 'Se connecter', exact: true }).press('Enter');
         await expect(page.getByRole('button', { name: 'Connexion…' })).toBeDisabled();
         await inspect(page, mode, info, 'sign-in-pending');
         gate.release();
         await expect(page.getByRole('main').getByRole('alert')).toHaveText('Identifiants refusés.');
         await inspect(page, mode, info, 'sign-in-refused');
         expect(calls).toEqual([credentials]);
-        await expect(page.getByRole('button', { name: 'Se connecter' })).toBeEnabled();
+        await expect(page.getByRole('button', { name: 'Se connecter', exact: true })).toBeEnabled();
       } finally { gate.release(); }
     });
 
@@ -47,20 +50,24 @@ for (const mode of modes) {
       try {
         await page.goto(frontend.origin);
         await enterCredentials(page);
-        await page.getByRole('button', { name: 'Se connecter' }).click();
+        await page.getByRole('button', { name: 'Se connecter', exact: true }).click();
         await expect(page.getByRole('heading', { name: 'Nouveau mot de passe' })).toBeVisible();
         await inspect(page, mode, info, 'mandatory-password');
         await expect(page.getByLabel('Nouveau mot de passe', { exact: true })).toHaveAttribute('autocomplete', 'new-password');
         await expect(page.getByLabel('Confirmer le mot de passe')).toHaveAttribute('autocomplete', 'new-password');
         await page.getByLabel('Nouveau mot de passe', { exact: true }).focus();
         await page.keyboard.press('Tab');
+        await expect(page.getByRole('button', { name: 'Afficher le mot de passe' }).first()).toBeFocused();
+        await page.keyboard.press('Tab');
         await expect(page.getByLabel('Confirmer le mot de passe')).toBeFocused();
+        await page.keyboard.press('Tab');
+        await expect(page.getByRole('button', { name: 'Afficher le mot de passe' }).last()).toBeFocused();
         await page.keyboard.press('Tab');
         await expect(page.getByRole('button', { name: 'Modifier le mot de passe' })).toBeFocused();
         await page.getByLabel('Nouveau mot de passe', { exact: true }).fill(updatedPassword);
         await page.getByLabel('Confirmer le mot de passe').fill('mismatching-test-password');
         await page.getByRole('button', { name: 'Modifier le mot de passe' }).press('Enter');
-        await expect(page.getByRole('main').getByRole('alert')).toHaveText('Les mots de passe ne correspondent pas.');
+        await expect(page.getByRole('main').getByRole('alert')).toHaveText('Les deux mots de passe ne correspondent pas.');
         expect(changes).toEqual([]);
         await inspect(page, mode, info, 'password-mismatch');
         await page.getByLabel('Confirmer le mot de passe').fill(updatedPassword);
@@ -84,13 +91,15 @@ for (const mode of modes) {
         { json: { requiresPasswordChange: true } }, { gate: signInGate, json: { success: true } },
       ]);
       const changes = await responses(page, frontend.origin, '/api/auth/force_change_password', [{ json: { success: true } }]);
+      // MAIR-773: the session opened, the Login asks for a pending security alert (none here).
+      await page.route(`${frontend.origin}/api/security-alert`, (route) => route.fulfill({ json: { alert: null } }));
       await page.route(destination, async (route) => {
         await route.fulfill({ contentType: 'text/html', body: '<!doctype html><html lang="fr"><title>Destination isolée</title><main><h1>Destination de test</h1></main></html>' });
       });
       try {
         await page.goto(frontend.origin);
         await enterCredentials(page);
-        await page.getByRole('button', { name: 'Se connecter' }).click();
+        await page.getByRole('button', { name: 'Se connecter', exact: true }).click();
         await expect(page.getByRole('heading', { name: 'Nouveau mot de passe' })).toBeVisible();
         await page.getByLabel('Nouveau mot de passe', { exact: true }).fill(updatedPassword);
         await page.getByLabel('Confirmer le mot de passe').fill(updatedPassword);
@@ -110,39 +119,9 @@ for (const mode of modes) {
       await responses(page, frontend.origin, '/api/auth/login', [{ abort: true }]);
       await page.goto(frontend.origin);
       await enterCredentials(page);
-      await page.getByRole('button', { name: 'Se connecter' }).click();
+      await page.getByRole('button', { name: 'Se connecter', exact: true }).click();
       await expect(page.getByRole('main').getByRole('alert')).toHaveText('Impossible de joindre le service de connexion.');
       await inspect(page, mode, info, 'transport-unavailable');
-    });
-
-    test('sign-out confirmation, pending, refusal, retry, unconfirmed server session and return', async ({ page, frontend }, info) => {
-      const gate = deferred();
-      const local = await responses(page, frontend.origin, '/api/auth/logout', [
-        { gate, status: 503 }, { json: { session_revoked: false } },
-      ]);
-      try {
-        await page.goto(`${frontend.origin}/logout`);
-        await expect(page.getByRole('heading', { name: 'Déconnexion' })).toBeVisible();
-        await inspect(page, mode, info, 'sign-out-confirm');
-        await page.keyboard.press('Tab');
-        await expect(page.getByRole('link', { name: 'Aller au contenu' })).toBeFocused();
-        await page.keyboard.press('Tab');
-        await expect(page.getByRole('button', { name: 'Se déconnecter' })).toBeFocused();
-        await page.keyboard.press('Enter');
-        await expect(page.getByRole('status')).toHaveText('Déconnexion en cours…');
-        await inspect(page, mode, info, 'sign-out-pending');
-        gate.release();
-        await expect(page.getByRole('main').getByRole('alert')).toHaveText('La déconnexion n’a pas abouti. Veuillez réessayer.');
-        await inspect(page, mode, info, 'sign-out-refused');
-        await page.getByRole('button', { name: 'Réessayer' }).press('Enter');
-        await expect(page.getByRole('main').getByRole('alert')).toHaveText('La session locale est fermée. La fermeture de la session serveur n’a pas pu être confirmée.');
-        await inspect(page, mode, info, 'sign-out-unconfirmed');
-        await page.getByRole('button', { name: 'Retour à la connexion' }).press('Enter');
-        await expect(page).toHaveURL(`${frontend.origin}/`);
-        await expect(page.getByRole('button', { name: 'Se connecter' })).toBeVisible();
-        await inspect(page, mode, info, 'sign-out-return');
-        expect(local).toHaveLength(2);
-      } finally { gate.release(); }
     });
 
     for (const [path, title, heading, state] of [
@@ -162,7 +141,7 @@ for (const mode of modes) {
       test.use({ configured: false });
       test('unavailable configuration has meaningful standalone content', async ({ page, frontend }, info) => {
         await page.goto(frontend.origin);
-        await expect(page.getByRole('heading', { name: 'Connexion temporairement indisponible' })).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'Connexion indisponible' })).toBeVisible();
         await expect(page.locator('form')).toHaveCount(0);
         await inspect(page, mode, info, 'configuration-unavailable');
       });

@@ -1,9 +1,9 @@
 import { expect, test } from '@playwright/test';
 
-// Critical journeys of the Login front (MAIR-603), on the real stack of docker-compose-e2e.yml
-// (BFF User, Core API, seeded database): a returning agent signs in and is sent to the requested
-// front, a first sign-in asks for a new password, wrong credentials and a sign-in posted from
-// another site are refused. The texts asserted are the French ones displayed on screen.
+// Critical journeys of the Login front, on the real stack of docker-compose-e2e.yml (authentication
+// API, seeded database): a returning agent signs in and is sent to the requested front, the session is
+// renewed then closed, a first sign-in asks for a new password, wrong credentials and a sign-in posted
+// from another site are refused. The texts asserted are the French ones displayed on screen.
 
 // Seeded users of init-test.sql, both with the template password of the Database repository.
 const PASSWORD = 'password_template';
@@ -60,7 +60,7 @@ test('wrong credentials are refused without a session', async ({ page }) => {
   expect(response.status()).toBeGreaterThanOrEqual(400);
   expect((await response.headerValue('set-cookie')) ?? '').not.toMatch(/accessToken=/);
 
-  await expect(page.getByText('Email ou mot de passe incorrect.')).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: 'Identifiants incorrects.' })).toContainText('Vérifiez votre email et votre mot de passe.');
   await expect(page.getByRole('heading', { name: 'Connexion', level: 1 })).toBeVisible();
 });
 
@@ -74,20 +74,45 @@ test('a sign-in posted from another site is refused', async ({ request }) => {
   expect(response.headers()['set-cookie'] ?? '').not.toMatch(/accessToken=/);
 });
 
-test('the session of an agent without the admin role is refused on the admin routes', async ({ page, request }) => {
+// MAIR-1238 / MAIR-1267: the front calls the authentication API directly and only opens the shared session. The
+// single front renews and ends it through its own BFF: Login serves neither a renewal nor a sign-out any more.
+test('MAIR-1267 Login opens the session without a BFF and no longer renews nor ends it', async ({ page, request, baseURL }) => {
+  const response = await signIn(page, RETURNING_AGENT, PASSWORD);
+  expect(response.status()).toBe(200);
+  const cookies = (await response.headersArray()).filter((header) => header.name.toLowerCase() === 'set-cookie').map((header) => header.value);
+  const cookie = (name: string) => new RegExp(`^${name}=([^;]+)`).exec(cookies.find((value) => value.startsWith(`${name}=`)) ?? '')?.[1];
+  const access = cookie('accessToken');
+  const refresh = cookie('refreshToken');
+  expect(access).toBeTruthy();
+  expect(refresh).toBeTruthy();
+  // The tokens never reach the page: the sign-in answer only says it succeeded.
+  expect(JSON.stringify(await response.json())).not.toContain(refresh!);
+
+  const owner = { Origin: new URL(baseURL!).origin, 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json' };
+  for (const path of ['/api/auth/refresh', '/api/auth/logout']) {
+    const answer = await request.post(path, { headers: { ...owner, Cookie: `accessToken=${access}; refreshToken=${refresh}` }, data: {}, maxRedirects: 0 });
+    expect(answer.status(), path).toBe(404);
+    expect(answer.headers()['set-cookie'] ?? '', path).not.toMatch(/(?:accessToken|refreshToken)=/);
+  }
+});
+
+// The relay of Login only serves the probes of the authentication API: no route that hands out tokens, and
+// none of the business routes the former BFF relayed.
+test('MAIR-1238 the relay serves the probes only, even with a session', async ({ page, request }) => {
   const response = await signIn(page, RETURNING_AGENT, PASSWORD);
   expect(response.status()).toBe(200);
   // The token Login issued, sent explicitly: the check does not depend on the browser cookie jar.
   const token = /accessToken=([^;]+)/.exec((await response.headerValue('set-cookie')) ?? '')?.[1];
   expect(token).toBeTruthy();
 
-  // The proxy relays the session as a Bearer token: BFF User refuses a plain agent the roles admin.
-  const denied = await request.get('/admin/roles', {
-    headers: { Cookie: `accessToken=${token}`, Accept: 'application/json' },
-    maxRedirects: 0,
-  });
-  expect(denied.status()).toBe(403);
-  // Without any session the same route is refused as unauthenticated.
-  const anonymous = await request.get('/admin/roles', { headers: { Accept: 'application/json' }, maxRedirects: 0 });
-  expect(anonymous.status()).toBe(401);
+  for (const route of ['/me', '/session/me', '/admin/roles', '/admin/users', '/auth/login', '/api/v1/auth/jwks', '/api/v1/sessions/refresh']) {
+    const withSession = await request.get(route, { headers: { Cookie: `accessToken=${token}`, Accept: 'application/json' }, maxRedirects: 0 });
+    expect(withSession.status(), route).toBe(404);
+    const anonymous = await request.get(route, { headers: { Accept: 'application/json' }, maxRedirects: 0 });
+    expect(anonymous.status(), route).toBe(404);
+  }
+  for (const probe of ['/health', '/ready']) {
+    const answered = await request.get(probe, { maxRedirects: 0 });
+    expect(answered.status(), probe).toBe(200);
+  }
 });

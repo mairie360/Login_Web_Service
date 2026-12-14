@@ -5,9 +5,9 @@ const { requireTs } = require('./support/load-ts.cjs');
 const { installReactRuntime, mount, stubModule } = require('./support/server-view.cjs');
 
 // HTML of the sign-in page (src/app/page.tsx → src/components/Login/Login.tsx) rendered with react-dom/server
-// against the mocked BFF User: the real component is rendered, the hook state is kept between render passes
+// against the mocked authentication API: the real component is rendered, the hook state is kept between render passes
 // (tests/support/server-view.cjs), the form submissions go through the real route handlers of src/app/api/auth
-// (tests/support/browser-front.cjs) and the markup reflects what BFF User answered.
+// (tests/support/browser-front.cjs) and the markup reflects what the API answered.
 
 installReactRuntime();
 const React = require('react');
@@ -19,8 +19,8 @@ const { ContractMockServer } = require('./support/contract-mock-server.cjs');
 const { BrowserFront, USER_AGENT } = require('./support/browser-front.cjs');
 
 const contract = OpenApiContract.load(path.join(__dirname, '..', 'contracts', 'openapi.json'));
-const bff = new ContractMockServer('BFF_USER', contract);
-const front = new BrowserFront(bff);
+const api = new ContractMockServer('AUTH_API', contract);
+const front = new BrowserFront(api);
 let Home;
 let RootLayout;
 let resolveLoginRedirect;
@@ -31,7 +31,7 @@ const savedDashboardUrl = process.env.DASHBOARD_FRONT_URL;
 const savedProjectUrl = process.env.PROJECT_FRONT_URL;
 
 before(async () => {
-  await bff.start();
+  await api.start();
   front.install();
   stubModule(path.join(__dirname, '..', 'src/app/globals.css'), {});
   stubModule(path.join(__dirname, '..', 'src/app/municipal-theme.css'), {});
@@ -43,12 +43,15 @@ before(async () => {
 });
 after(async () => {
   front.uninstall();
-  await bff.stop();
+  await api.stop();
 });
 beforeEach(() => {
   process.env.DASHBOARD_FRONT_URL = 'https://dashboard.mairie.test/';
   process.env.PROJECT_FRONT_URL = 'https://projects.mairie.test/';
-  bff.reset();
+  api.reset();
+  // MAIR-773: every session opened by the page first asks for a pending security alert; none by default.
+  // The package only types the 2XX alert: the 204 "none" is out of the orval contract.
+  api.on('GET', ALERT, { status: 204, outOfContract: true });
   front.reset();
   window = { location: { assigned: [], assign(href) { this.assigned.push(href); } } };
   global.window = window;
@@ -62,27 +65,39 @@ afterEach(() => {
   view?.unmount();
   view = undefined;
   delete global.window;
-  assert.deepEqual([...bff.violations, ...front.violations], []);
+  assert.deepEqual([...api.violations, ...front.violations], []);
 });
 
-const ERROR_CODES = { 400: 'BAD_REQUEST', 401: 'UNAUTHORIZED', 403: 'FORBIDDEN', 404: 'NOT_FOUND', 409: 'CONFLICT', 429: 'TOO_MANY_REQUESTS', 500: 'INTERNAL_ERROR', 502: 'BAD_GATEWAY', 503: 'SERVICE_UNAVAILABLE', 504: 'GATEWAY_TIMEOUT' };
-const apiError = (status, message) => ({ status, body: { error: { code: ERROR_CODES[status] ?? 'INTERNAL_ERROR', message, details: [] } }, outOfContract: true });
+const LOGIN = '/api/v1/auth/login';
+const FORCE_CHANGE = '/api/v1/auth/force_change_password';
+const ALERT = '/api/v1/user/me/security-alert/';
+const ACKNOWLEDGE = '/api/v1/user/me/security-alert/{alertId}/acknowledge/';
+
+/** Refusal of the authentication API: `text/plain`, a status the orval contract does not type. */
+const apiError = (status, message) => ({ status, raw: message, contentType: 'text/plain', outOfContract: true });
 
 /**
- * Connexion réussie selon le contrat courant de BFF User : le corps est AuthSessionResponse et les jetons
- * n'arrivent que par les cookies HttpOnly accessToken / refreshToken (lus par readBffCookieSession).
+ * Successful sign-in of the authentication API: the access JWT in the `Authorization` response header and the
+ * refresh token in the body (LoginResponseView).
  */
 const sessionReply = (accessToken, extra = {}) => ({
-  body: { message: 'Logged in successfully' },
-  headers: { 'Set-Cookie': [`accessToken=${accessToken}; Path=/; HttpOnly; SameSite=Strict`, 'refreshToken=refresh-token; Path=/auth; HttpOnly; SameSite=Strict'] },
+  body: { refresh_token: 'refresh-token' },
+  headers: { Authorization: `Bearer ${accessToken}` },
   ...extra,
 });
-const upstream = () => bff.requests.map((request) => `${request.method} ${request.template} ${request.headers.cookie ? 'cookie' : 'no-cookie'}`);
+/** First connection: `412` with the one-time token, a status the orval contract does not type. */
+const firstConnection = () => ({ status: 412, body: { token: '00000000-0000-4000-8000-000000000001' }, outOfContract: true });
+const upstream = () => api.requests.map((request) => `${request.method} ${request.template} ${request.headers.cookie ? 'cookie' : 'no-cookie'}`);
 const typeInto = (id, value) => view.fire((props) => props.id === id, 'onChange', { target: { value } });
 const submit = () => view.fire((props, text, tag) => tag === 'form', 'onSubmit');
 // The only footer is the legal one (MAIR-292): links to the legal notice and the privacy policy,
 // no application navigation.
-const LEGAL_FOOTER = /<footer\b[^>]*><nav aria-label="Informations légales"[^>]*><a href="\/mentions-legales"[^>]*>Mentions légales<\/a><a href="\/confidentialite"[^>]*>Politique de confidentialité<\/a><\/nav><\/footer>/;
+const LEGAL_FOOTER = /<footer\b[^>]*role="contentinfo"[^>]*>(?:(?!<\/footer>).)*<nav aria-label="Liens du pied de page"[^>]*><a href="\/mentions-legales"[^>]*>Mentions légales<\/a>(?:(?!<\/footer>).)*<a href="\/confidentialite"[^>]*>Politique de confidentialité<\/a><\/nav><\/footer>/s;
+const alertTexts = (html) => {
+  const { JSDOM } = require('jsdom');
+  const dom = new JSDOM(html);
+  try { return [...dom.window.document.querySelectorAll('[role="alert"]')].map((node) => node.textContent); } finally { dom.window.close(); }
+};
 const assertErrorMessage = (html, expected) => {
   const { JSDOM } = require('jsdom');
   const dom = new JSDOM(html);
@@ -93,10 +108,13 @@ const assertErrorMessage = (html, expected) => {
   } finally { dom.window.close(); }
 };
 const assertStandalone = (html) => {
-  assert.match(html, /<main[^>]*min-h-dvh/);
+  // MAIR-1261 (artifact): the body is the full-height column and main grows in it, so the footer is on screen.
+  assert.match(html, /<body[^>]*flex min-h-dvh flex-col/);
+  assert.match(html, /<main[^>]*flex-1/);
+  assert.doesNotMatch(html, /<main[^>]*min-h-dvh/);
   assert.match(html, LEGAL_FOOTER);
   assert.doesNotMatch(html.replace(LEGAL_FOOTER, ''), /<(header|aside|nav|footer)\b|aria-label="(Navigation principale|Menu principal)"|data-slot="dropdown-menu"/);
-  assert.doesNotMatch(html, /© 2026 Mairie360/);
+  assert.doesNotMatch(html, /Version undefined|Version null/);
 };
 const renderLogin = async (searchParams = {}) => {
   view = mount(await RootLayout({ children: await Home({ searchParams: Promise.resolve(searchParams) }) }));
@@ -131,27 +149,23 @@ const assertPending = (ids) => {
   assert.equal(button?.props.disabled, true);
 };
 
-const validatedError = (status, message) => {
-  const reply = apiError(status, message);
-  assert.deepEqual(contract.validate(contract.document.components.schemas.ErrorResponse, reply.body), []);
-  return reply;
-};
+const validatedError = apiError;
 
-// Hold a validated HTTP mock reply without racing a timer; never alter a product/BFF handler.
+// Hold a validated HTTP mock reply without racing a timer; never alter a product handler.
 const holdMockReply = (pathname) => {
-  const previousReply = bff.reply;
+  const previousReply = api.reply;
   let release;
   const gate = new Promise((resolve) => { release = resolve; });
-  bff.reply = async function (req, res, method, reply) {
+  api.reply = async function (req, res, method, reply) {
     if (new URL(req.url, this.url).pathname === pathname) await gate;
     return previousReply.call(this, req, res, method, reply);
   };
-  return { release, restore() { release(); bff.reply = previousReply; } };
+  return { release, restore() { release(); api.reply = previousReply; } };
 };
 
 test('pending sign-in locks credentials, ignores repeated submissions and allows only an explicit retry', async () => {
-  const gate = holdMockReply('/auth/login');
-  bff.on('POST', '/auth/login', validatedError(401, 'Refused disposable login'));
+  const gate = holdMockReply(LOGIN);
+  api.on('POST', LOGIN, validatedError(401, 'Refused disposable login'));
   await renderLogin();
   await typeInto('email', 'alice@mairie.test');
   await typeInto('password', 'wrong');
@@ -165,15 +179,15 @@ test('pending sign-in locks credentials, ignores repeated submissions and allows
     gate.release();
     try { await first; } finally { gate.restore(); }
   }
-  assert.match(view.html, /Email ou mot de passe incorrect/);
+  assert.match(view.html, /Identifiants incorrects\./);
   assert.match(view.html, /aria-busy="false"/);
   assert.equal(view.hostElements((props) => props.id === 'email')[0].props.disabled, false);
-  assert.equal(bff.requests.length, 1);
+  assert.equal(api.requests.length, 1);
   assert.deepEqual(window.location.assigned, []);
-  bff.on('POST', '/auth/login', sessionReply('access-token'));
+  api.on('POST', LOGIN, sessionReply('access-token'));
   await submit();
-  assert.equal(front.browserCalls.length, 2);
-  assert.equal(bff.requests.length, 2);
+  assert.equal(front.browserCalls.length, 3);
+  assert.equal(api.requests.length, 3);
   assert.deepEqual(window.location.assigned, ['https://dashboard.mairie.test/']);
 });
 
@@ -195,33 +209,35 @@ test('a browser transport failure releases sign-in and supports a subsequent exp
     assert.doesNotMatch(view.html, /role="status"/);
     assert.match(view.html, /aria-busy="false"/);
     assert.equal(front.browserCalls.length, 1);
-    assert.deepEqual(bff.requests, []);
+    assert.deepEqual(api.requests, []);
     assert.deepEqual(window.location.assigned, []);
   } finally {
     front.fetch = originalFetch;
   }
-  bff.on('POST', '/auth/login', sessionReply('access-token'));
+  api.on('POST', LOGIN, sessionReply('access-token'));
   await submit();
-  assert.equal(front.browserCalls.length, 2);
-  assert.equal(bff.requests.length, 1);
+  assert.equal(front.browserCalls.length, 3);
+  assert.equal(api.requests.length, 2);
   assert.deepEqual(window.location.assigned, ['https://dashboard.mairie.test/']);
 });
 
 test('an empty first-password submission is rejected without locking or sending a mutation', async () => {
-  bff.on('POST', '/auth/login', { status: 412, body: { token: 'first-connection-token' } });
+  api.on('POST', LOGIN, firstConnection());
   await renderLogin();
   await typeInto('email', 'alice@mairie.test');
   await typeInto('password', 'temporary');
   await submit();
   await submit();
-  assert.match(view.html, /Veuillez renseigner votre nouveau mot de passe/);
+  // MAIR-1261: each field says what is missing, under itself (F2 Cas 2 and Cas 3).
+  assert.match(view.text(), /Utilisez au moins 12 caractères\./);
+  assert.match(view.text(), /Confirmez le mot de passe\./);
   assert.match(view.html, /aria-busy="false"/);
   assert.equal(front.browserCalls.length, 1);
-  assert.equal(bff.requests.length, 1);
+  assert.equal(api.requests.length, 1);
   assert.equal(view.hostElements((props) => props.id === 'new-password')[0].props.disabled, false);
 });
 
-// Defensive browser-response tests, not BFF fixtures: real frontend handlers always supply a message.
+// Defensive browser-response tests, not API fixtures: real frontend handlers always supply a message.
 test('sign-in without an error message keeps generic feedback and unlocks the form', async () => {
   const originalFetch = front.fetch;
   front.fetch = async function (input, init) {
@@ -242,7 +258,7 @@ test('sign-in without an error message keeps generic feedback and unlocks the fo
     assert.match(view.html, /aria-busy="false"/);
     assert.equal(view.hostElements((props) => props.id === 'password')[0].props.disabled, false);
     assert.equal(front.browserCalls.length, 1);
-    assert.deepEqual(bff.requests, []);
+    assert.deepEqual(api.requests, []);
     assert.deepEqual(window.location.assigned, []);
   } finally {
     front.fetch = originalFetch;
@@ -250,13 +266,13 @@ test('sign-in without an error message keeps generic feedback and unlocks the fo
 });
 
 test('first-password refusal without a message keeps the draft for an explicit retry', async () => {
-  bff.on('POST', '/auth/login', { status: 412, body: { token: 'first-connection-token' } });
+  api.on('POST', LOGIN, firstConnection());
   await renderLogin();
   await typeInto('email', 'alice@mairie.test');
   await typeInto('password', 'temporary');
   await submit();
-  await typeInto('new-password', 'N3w-secret');
-  await typeInto('new-password-confirmation', 'N3w-secret');
+  await typeInto('new-password', 'N3w-secret-pass');
+  await typeInto('new-password-confirmation', 'N3w-secret-pass');
   const originalFetch = front.fetch;
   front.fetch = async function (input, init) {
     if (input === '/api/auth/force_change_password') {
@@ -273,57 +289,59 @@ test('first-password refusal without a message keeps the draft for an explicit r
     assert.match(view.html, /aria-busy="false"/);
     for (const id of ['new-password', 'new-password-confirmation']) {
       const [input] = view.hostElements((props) => props.id === id);
-      assert.equal(input.props.value, 'N3w-secret');
+      assert.equal(input.props.value, 'N3w-secret-pass');
       assert.equal(input.props.disabled, false);
     }
-    assert.equal(front.cookies.get('passwordChangeToken'), 'first-connection-token');
+    assert.equal(front.cookies.get('passwordChangeToken'), '00000000-0000-4000-8000-000000000001');
     assert.equal(front.browserCalls.length, 2);
-    assert.equal(bff.requests.length, 1, 'the faulty browser response never reached the handler');
+    assert.equal(api.requests.length, 1, 'the faulty browser response never reached the handler');
     assert.deepEqual(window.location.assigned, []);
   } finally {
     front.fetch = originalFetch;
   }
-  bff.on('POST', '/auth/force_change_password', { status: 204 });
-  bff.on('POST', '/auth/login', sessionReply('fresh-access-token'));
+  api.on('POST', FORCE_CHANGE, { status: 200 });
+  api.on('POST', LOGIN, sessionReply('fresh-access-token'));
   await submit();
-  assert.equal(front.browserCalls.length, 4);
-  assert.deepEqual(bff.requests.map((request) => request.template), ['/auth/login', '/auth/force_change_password', '/auth/login']);
+  assert.equal(front.browserCalls.length, 5);
+  assert.deepEqual(api.requests.map((request) => request.template), [LOGIN, FORCE_CHANGE, LOGIN, ALERT]);
   assert.equal(front.cookies.get('passwordChangeToken'), undefined);
   assert.match(view.text(), /Connexion réussie\./);
   assert.deepEqual(window.location.assigned, ['https://dashboard.mairie.test/']);
 });
 
 test('a refused first-password mutation keeps the draft, and an expired token returns to standalone sign-in', async () => {
-  bff.on('POST', '/auth/login', { status: 412, body: { token: 'first-connection-token' } });
-  bff.on('POST', '/auth/force_change_password', validatedError(400, 'Disposable refusal'));
+  api.on('POST', LOGIN, firstConnection());
+  api.on('POST', FORCE_CHANGE, validatedError(400, 'Disposable refusal'));
   await renderLogin();
   await typeInto('email', 'alice@mairie.test');
   await typeInto('password', 'temporary');
   await submit();
-  await typeInto('new-password', 'N3w-secret');
-  await typeInto('new-password-confirmation', 'N3w-secret');
+  await typeInto('new-password', 'N3w-secret-pass');
+  await typeInto('new-password-confirmation', 'N3w-secret-pass');
   await submit();
-  assert.match(view.text(), /Le nouveau mot de passe est invalide\./);
-  assert.match(view.html, /role="alert"/);
-  assert.equal(view.hostElements((props) => props.id === 'new-password')[0].props.value, 'N3w-secret');
-  assert.equal(view.hostElements((props) => props.id === 'new-password-confirmation')[0].props.value, 'N3w-secret');
-  assert.equal(front.cookies.get('passwordChangeToken'), 'first-connection-token');
+  // MAIR-757: the screen does not parse which rule the API refused, so the whole policy is shown.
+  // MAIR-1261 (F2 Cas 4): « Mot de passe refusé. » with the policy as description, announced once.
+  assertErrorMessage(view.html, 'Mot de passe refusé.Ce mot de passe n’est pas accepté : utilisez au moins 12 caractères, évitez les mots de passe courants et n’y mettez ni votre adresse e-mail, ni votre prénom, ni votre nom.');
+  assert.equal(view.hostElements((props) => props.id === 'new-password')[0].props.value, 'N3w-secret-pass');
+  assert.equal(view.hostElements((props) => props.id === 'new-password-confirmation')[0].props.value, 'N3w-secret-pass');
+  assert.equal(front.cookies.get('passwordChangeToken'), '00000000-0000-4000-8000-000000000001');
   assert.equal(front.browserCalls.length, 2);
   assert.deepEqual(window.location.assigned, []);
-  bff.on('POST', '/auth/force_change_password', validatedError(403, 'Disposable expired token'));
+  api.on('POST', FORCE_CHANGE, validatedError(403, 'Disposable expired token'));
   await submit();
   assert.match(view.html, /<h1[^>]*>Connexion<\/h1>/);
   assert.match(view.html, /role="alert"/);
   assert.match(view.text(), /Le lien de changement de mot de passe est invalide ou expiré\. Reconnectez-vous\./);
-  assert.doesNotMatch(view.html, /id="new-password"|N3w-secret/);
+  assert.doesNotMatch(view.text(), /Mot de passe refusé|n’est pas accepté/, 'the previous refusal leaves no description behind');
+  assert.doesNotMatch(view.html, /id="new-password"|N3w-secret-pass/);
   assert.equal(front.cookies.get('passwordChangeToken'), undefined);
   assert.equal(front.browserCalls.length, 3);
-  assert.equal(bff.requests.length, 3);
+  assert.equal(api.requests.length, 3);
   assert.deepEqual(window.location.assigned, []);
 });
 
 test('one lock spans first-password confirmation and lost reconnection without stale success feedback or replay', async () => {
-  const confirmation = holdMockReply('/auth/force_change_password');
+  const confirmation = holdMockReply(FORCE_CHANGE);
   const originalFetch = front.fetch;
   let release;
   const reconnect = new Promise((resolve) => { release = resolve; });
@@ -338,14 +356,14 @@ test('one lock spans first-password confirmation and lost reconnection without s
   };
   let pending;
   try {
-    bff.on('POST', '/auth/login', { status: 412, body: { token: 'first-connection-token' } });
-    bff.on('POST', '/auth/force_change_password', { status: 204 });
+    api.on('POST', LOGIN, firstConnection());
+    api.on('POST', FORCE_CHANGE, { status: 200 });
     await renderLogin();
     await typeInto('email', 'alice@mairie.test');
     await typeInto('password', 'temporary');
     await submit();
-    await typeInto('new-password', 'N3w-secret');
-    await typeInto('new-password-confirmation', 'N3w-secret');
+    await typeInto('new-password', 'N3w-secret-pass');
+    await typeInto('new-password-confirmation', 'N3w-secret-pass');
     pending = submit();
     await view.waitFor((html) => html.includes('Modification…'));
     assertPending(['new-password', 'new-password-confirmation']);
@@ -361,7 +379,7 @@ test('one lock spans first-password confirmation and lost reconnection without s
     assert.match(view.html, /Impossible de joindre le service de connexion/);
     assert.doesNotMatch(view.html, /role="status"/);
     assert.match(view.html, /aria-busy="false"/);
-    assert.equal(bff.requests.length, 2, 'lost browser transport never reached the BFF mock');
+    assert.equal(api.requests.length, 2, 'lost browser transport never reached the API mock');
     assert.deepEqual(window.location.assigned, []);
   } finally {
     confirmation.release();
@@ -371,11 +389,11 @@ test('one lock spans first-password confirmation and lost reconnection without s
       front.fetch = originalFetch;
     }
   }
-  bff.on('POST', '/auth/login', sessionReply('fresh-access-token'));
+  api.on('POST', LOGIN, sessionReply('fresh-access-token'));
   await submit();
-  assert.equal(front.browserCalls.length, 4);
-  assert.equal(bff.requests.length, 3);
-  assert.deepEqual(bff.requests.map((request) => request.template), ['/auth/login', '/auth/force_change_password', '/auth/login']);
+  assert.equal(front.browserCalls.length, 5);
+  assert.equal(api.requests.length, 4);
+  assert.deepEqual(api.requests.map((request) => request.template), [LOGIN, FORCE_CHANGE, LOGIN, ALERT]);
   assert.deepEqual(window.location.assigned, ['https://dashboard.mairie.test/']);
 });
 
@@ -393,16 +411,33 @@ test('missing or invalid default destinations render an unavailable state withou
   }
 });
 
-test('MAIR-318 the unavailable state reflows within 320px under enlarged text spacing', async () => {
+test('MAIR-830 F0: without a destination the Connexion indisponible screen shows the lib warning', async () => {
   delete process.env.DASHBOARD_FRONT_URL;
   await renderLogin();
-  const section = view.html.match(/<section aria-labelledby="connection-unavailable" class="([^"]*)"/);
-  assert.ok(section, 'the unavailable section must render');
+  assert.match(view.html, /<h1[^>]*>Connexion indisponible<\/h1>/);
+  assert.match(view.html, /<img[^>]*data-size="xl"/);
+  assert.match(view.html, /data-m360-component="Card"/);
+  assert.match(view.html, /Connexion temporairement indisponible\./);
+  assert.match(view.html, /Veuillez contacter votre administrateur pour rétablir l’accès à Mairie360\./);
+  assert.doesNotMatch(view.html, /<form/);
+  assertStandalone(view.html);
+  view.unmount();
+  view = undefined;
+});
+
+test('MAIR-318 the shared card reflows within 320px under enlarged text spacing', async () => {
+  delete process.env.DASHBOARD_FRONT_URL;
+  await renderLogin();
   // Long words such as "temporairement" overflowed a 320px viewport (340px document) once the
-  // letter spacing reached .12em: they must wrap, with the reduced mobile padding.
-  assert.match(section[1], /\[overflow-wrap:anywhere\]/);
-  assert.match(section[1], /(^| )p-6( |$)/);
-  assert.match(section[1], /(^| )sm:p-8( |$)/);
+  // letter spacing reached .12em: the card wraps them, with the reduced mobile padding.
+  const layout = view.html.match(/<div class="([^"]*max-w-lg[^"]*)"/);
+  assert.ok(layout, 'the shared layout must render');
+  assert.match(layout[1], /(^| )px-4( |$)/);
+  const card = view.html.match(/<section class="([^"]*)"[^>]*data-m360-component="Card"/);
+  assert.ok(card, 'the shared card must render');
+  assert.match(card[1], /\[overflow-wrap:anywhere\]/);
+  assert.match(card[1], /(^| )p-4( |$)/);
+  assert.match(card[1], /(^| )sm:p-6( |$)/);
   view.unmount();
   view = undefined;
 });
@@ -428,14 +463,21 @@ test('the page renders the sign-in form, ready to post to the same origin', asyn
   await renderLogin();
 
   assert.equal(view.passes, 1);
-  assert.match(view.html, /<img[^>]*src="\/logo\.png" alt="Logo Mairie360"/);
+  assert.match(view.html, /<img[^>]*alt="Logo Mairie360" data-size="xl"/);
+  assert.doesNotMatch(view.html, /src="\/logo\.png"/, 'the logo comes from lib-components, not from a local image');
+  assert.match(view.html, /<section[^>]*data-m360-component="Card"/);
   assertStandalone(view.html);
   assert.match(view.html, /<form[^>]*method="post"/);
   assert.match(view.html, /<h1[^>]*>Connexion<\/h1>/);
   assert.match(view.html, /<label for="email"[^>]*>Email professionnel<\/label>/);
-  assert.match(view.html, /<input id="email" type="email"[^>]*placeholder="exemple@domaine\.com" required=""[^>]*name="email" value=""/);
-  assert.match(view.html, /<input id="password" type="password"[^>]*required=""[^>]*name="password" value=""/);
-  assert.match(view.html, /<button type="submit" data-variant="solid" data-tone="primary"[^>]*>(?:(?!<\/button>)[\s\S])*?Se connecter(?:(?!<\/button>)[\s\S])*<\/button>/);
+  assert.match(view.html, /<input[^>]*id="email"[^>]*type="email"/);
+  assert.match(view.html, /<input[^>]*autoComplete="username webauthn"[^>]*placeholder="exemple@domaine\.com"[^>]*required=""[^>]*name="email" value=""/);
+  assert.match(view.html, /<input[^>]*id="password"[^>]*type="password"/);
+  assert.match(view.html, /<input[^>]*autoComplete="current-password"[^>]*required=""[^>]*name="password" value=""/);
+  assert.match(view.html, /<a[^>]*href="\/forgot-password\?redirect=[^"]*"[^>]*>Mot de passe oublié \?<\/a>/);
+  // The lib Divider under the brand block (MAIR-1102) is the only separator: none inside the form.
+  assert.doesNotMatch(/<form[\s\S]*<\/form>/.exec(view.html)[0], /<hr|role="separator"/, 'no « ou » separator without a passkey button');
+  assert.match(view.html, /<button[^>]*type="submit" data-variant="solid" data-tone="primary"[^>]*>(?:(?!<\/button>)[\s\S])*?Se connecter(?:(?!<\/button>)[\s\S])*<\/button>/);
   assert.doesNotMatch(view.html, /role="(alert|status)"/);
 });
 
@@ -506,7 +548,7 @@ test('a successful sign-in returns to the requested page', async () => {
   const previous = process.env.CALENDAR_FRONT_URL;
   process.env.CALENDAR_FRONT_URL = 'https://calendar.mairie.test/';
   try {
-    bff.on('POST', '/auth/login', sessionReply('access-token'));
+    api.on('POST', LOGIN, sessionReply('access-token'));
     await renderLogin({ redirect: 'https://calendar.mairie.test/events?id=42' });
     await typeInto('email', 'alice@mairie.test');
     await typeInto('password', 'S3cret!');
@@ -532,7 +574,7 @@ for (const { name, params, destination } of [
     const previous = process.env.CALENDAR_FRONT_URL;
     process.env.CALENDAR_FRONT_URL = 'https://calendar.mairie.test/';
     try {
-      bff.on('POST', '/auth/login', sessionReply('access-token'));
+      api.on('POST', LOGIN, sessionReply('access-token'));
       await renderLogin(params);
       await typeInto('email', 'alice@mairie.test');
       await typeInto('password', 'S3cret!');
@@ -551,35 +593,79 @@ test('an empty submission is refused in the page without any network call', asyn
 
   await submit();
 
-  assertErrorMessage(view.html, 'Veuillez renseigner votre email et votre mot de passe.');
+  // MAIR-1261 (F1 Cas 2): the mock-up's field messages, one under each field, and no page alert.
+  assert.deepEqual(alertTexts(view.html), ['Renseignez votre email professionnel.', 'Renseignez votre mot de passe.']);
+  assert.match(view.html, /<input[^>]*id="email"[^>]*aria-invalid="true"/);
   assert.deepEqual(front.browserCalls, []);
-  assert.deepEqual(bff.requests, []);
+  assert.deepEqual(api.requests, []);
 });
 
 test('valid credentials sign the user in: the cookie is set, the success is rendered and the browser leaves', async () => {
-  bff.on('POST', '/auth/login', sessionReply('access-token'));
+  api.on('POST', LOGIN, sessionReply('access-token'));
   await renderLogin();
 
   await typeInto('email', '  alice@mairie.test ');
   await typeInto('password', 'S3cret!');
-  assert.match(view.html, /<input id="email"[^>]*value="  alice@mairie\.test "/);
-  assert.match(view.html, /<input id="password"[^>]*value="S3cret!"/);
+  assert.match(view.html, /<input[^>]*id="email"[^>]*value="  alice@mairie\.test "/);
+  assert.match(view.html, /<input[^>]*id="password"[^>]*value="S3cret!"/);
 
   await submit();
   const html = await view.waitFor((current) => current.includes('role="status"'));
 
-  assert.match(html, /<p role="status"[^>]*>Connexion réussie\.<\/p>/);
-  assert.match(html, /<input id="password"[^>]*value=""/, 'the password is cleared once sent');
-  assert.match(html, /<button type="submit" data-variant="solid" data-tone="primary"[^>]*>(?:(?!<\/button>)[\s\S])*?Se connecter(?:(?!<\/button>)[\s\S])*<\/button>/);
-  assert.deepEqual(front.browserCalls, [{ method: 'POST', path: '/api/auth/login' }]);
-  assert.deepEqual(upstream(), ['POST /auth/login no-cookie']);
-  assert.deepEqual(bff.requests[0].body, { email: 'alice@mairie.test', password: 'S3cret!', device_info: USER_AGENT });
+  assert.match(html, /<div[^>]*role="status" data-tone="success"[\s\S]*?Connexion réussie\./);
+  assert.match(html, /<input[^>]*id="password"[^>]*value=""/, 'the password is cleared once sent');
+  assert.match(html, /<button[^>]*type="submit" data-variant="solid" data-tone="primary"[^>]*>(?:(?!<\/button>)[\s\S])*?Se connecter(?:(?!<\/button>)[\s\S])*<\/button>/);
+  assert.deepEqual(front.browserCalls, [{ method: 'POST', path: '/api/auth/login' }, { method: 'GET', path: '/api/security-alert' }]);
+  assert.deepEqual(upstream(), ['POST /api/v1/auth/login no-cookie', 'GET /api/v1/user/me/security-alert/ no-cookie']);
+  assert.deepEqual(api.requests[0].body, { email: 'alice@mairie.test', password: 'S3cret!', device_info: USER_AGENT });
   assert.equal(front.cookies.get('accessToken'), 'access-token');
   assert.deepEqual(window.location.assigned, ['https://dashboard.mairie.test/']);
 });
 
+// MAIR-773 F9: a session of the agent was used from another device; the next sign-in shows it before the module.
+const pendingAlert = (level) => ({ id: 12, level, ip_address: '92.184.10.1', device_info: USER_AGENT, created_at: '2026-11-23T08:12:00+00:00' });
+
+test('MAIR-773 a pending alert shows « Activité inhabituelle », then « J’ai compris » marks it read and opens the module', async () => {
+  api.on('POST', LOGIN, sessionReply('access-token'));
+  api.on('GET', ALERT, { body: pendingAlert('certain') });
+  api.on('POST', ACKNOWLEDGE, { status: 204, outOfContract: true });
+  await renderLogin();
+  await typeInto('email', 'alice@mairie.test');
+  await typeInto('password', 'S3cret!');
+  await submit();
+
+  const html = await view.waitFor((current) => current.includes('Activité inhabituelle sur votre compte'));
+  assert.match(html, /Quelqu’un a essayé d’utiliser votre session depuis un autre appareil\./);
+  assert.match(html, /92\.184\.xxx\.xxx/);
+  assert.doesNotMatch(html, /92\.184\.10\.1/);
+  assert.deepEqual(window.location.assigned, [], 'the module waits until the alert is read');
+
+  await view.click((props, text, tag) => tag === 'button' && text.includes('J’ai compris, continuer'));
+  await view.waitFor(() => window.location.assigned.length > 0);
+  assert.deepEqual(upstream(), ['POST /api/v1/auth/login no-cookie', 'GET /api/v1/user/me/security-alert/ no-cookie', 'POST /api/v1/user/me/security-alert/{alertId}/acknowledge/ no-cookie']);
+  assert.equal(api.requests[2].headers.authorization, 'Bearer access-token');
+  assert.deepEqual(window.location.assigned, ['https://dashboard.mairie.test/']);
+});
+
+test('MAIR-773 « Ce n’était pas moi » marks the alert read and opens the forgotten-password page with the e-mail', async () => {
+  api.on('POST', LOGIN, sessionReply('access-token'));
+  api.on('GET', ALERT, { body: pendingAlert('possible') });
+  api.on('POST', ACKNOWLEDGE, { status: 204, outOfContract: true });
+  await renderLogin();
+  await typeInto('email', 'alice@mairie.test');
+  await typeInto('password', 'S3cret!');
+  await submit();
+
+  const html = await view.waitFor((current) => current.includes('Activité inhabituelle sur votre compte'));
+  assert.match(html, /peut-être vous après un changement de réseau/);
+  await view.click((props, text, tag) => tag === 'button' && text.includes('Ce n’était pas moi'));
+  await view.waitFor(() => window.location.assigned.length > 0);
+  assert.equal(api.requests.at(-1).template, ACKNOWLEDGE);
+  assert.deepEqual(window.location.assigned, ['/forgot-password?email=alice%40mairie.test&redirect=https%3A%2F%2Fdashboard.mairie.test%2F']);
+});
+
 test('refused credentials are rendered as the page message, without a session', async () => {
-  bff.on('POST', '/auth/login', apiError(401, 'Upstream service error'));
+  api.on('POST', LOGIN, apiError(401, 'Invalid credentials'));
   await renderLogin();
 
   await typeInto('email', 'alice@mairie.test');
@@ -587,18 +673,19 @@ test('refused credentials are rendered as the page message, without a session', 
   await submit();
   const html = await view.waitFor((current) => current.includes('role="alert"'));
 
-  assertErrorMessage(html, 'Email ou mot de passe incorrect.');
+  // MAIR-1261 (F1 Cas 1): « Identifiants incorrects. » with the hint as description, once.
+  assertErrorMessage(html, 'Identifiants incorrects.Vérifiez votre email et votre mot de passe.');
   assert.equal(front.cookies.get('accessToken'), undefined);
   assert.deepEqual(window.location.assigned, []);
-  assert.match(html, /<button type="submit" data-variant="solid" data-tone="primary"[^>]*>(?:(?!<\/button>)[\s\S])*?Se connecter(?:(?!<\/button>)[\s\S])*<\/button>/);
+  assert.match(html, /<button[^>]*type="submit" data-variant="solid" data-tone="primary"[^>]*>(?:(?!<\/button>)[\s\S])*?Se connecter(?:(?!<\/button>)[\s\S])*<\/button>/);
 });
 
 test('a first connection switches to the password change form, then signs in with the new password', async () => {
   let logins = 0;
-  bff.on('POST', '/auth/login', () => (logins++ === 0
-    ? { status: 412, body: { token: 'first-connection-token' } }
+  api.on('POST', LOGIN, () => (logins++ === 0
+    ? firstConnection()
     : sessionReply('fresh-access-token')));
-  bff.on('POST', '/auth/force_change_password', { status: 204 });
+  api.on('POST', FORCE_CHANGE, { status: 200 });
   await renderLogin({ redirect: 'https://projects.mairie.test/projects?view=board' });
 
   await typeInto('email', 'alice@mairie.test');
@@ -609,52 +696,65 @@ test('a first connection switches to the password change form, then signs in wit
   assert.match(change, /<h1[^>]*>Nouveau mot de passe<\/h1>/);
   assertStandalone(change);
   assert.match(change, /Pour finaliser votre première connexion, choisissez un nouveau mot de passe\./);
-  assert.match(change, /<input id="new-password"[^>]*type="password"/);
-  assert.match(change, /<input id="new-password-confirmation"[^>]*type="password"/);
-  assert.match(change, /<button type="submit" data-variant="solid" data-tone="primary"[^>]*>(?:(?!<\/button>)[\s\S])*?Modifier le mot de passe(?:(?!<\/button>)[\s\S])*<\/button>/);
+  assert.match(change, /<input[^>]*id="new-password"[^>]*type="password"/);
+  assert.match(change, /<input[^>]*id="new-password-confirmation"[^>]*type="password"/);
+  assert.match(change, /<button[^>]*type="submit" data-variant="solid" data-tone="primary"[^>]*>(?:(?!<\/button>)[\s\S])*?Modifier le mot de passe(?:(?!<\/button>)[\s\S])*<\/button>/);
   assert.doesNotMatch(change, /id="email"/);
-  assert.equal(front.cookies.get('passwordChangeToken'), 'first-connection-token', 'the one-time token stays in an HttpOnly cookie');
+  assert.equal(front.cookies.get('passwordChangeToken'), '00000000-0000-4000-8000-000000000001', 'the one-time token stays in an HttpOnly cookie');
   assert.equal(front.cookies.get('accessToken'), undefined);
 
-  await typeInto('new-password', 'N3w-secret');
+  // MAIR-875 F2, MAIR-757: the 12-character rule is checked before the confirmation and before any call (Core API
+  // checks the common passwords and the identity; there is no digits-and-letters rule any more).
+  assert.match(change, /12 caractères minimum\. Évitez les mots de passe courants, votre e-mail, votre prénom et votre nom\./);
+  for (const weak of ['court1', 'onze-signes']) {
+    await typeInto('new-password', weak);
+    await typeInto('new-password-confirmation', weak);
+    await submit();
+    assert.match(view.text(), /Utilisez au moins 12 caractères\./);
+    assert.deepEqual(upstream(), ['POST /api/v1/auth/login no-cookie']);
+  }
+
+  await typeInto('new-password', 'N3w-secret-pass');
   await typeInto('new-password-confirmation', 'other');
   await submit();
-  assertErrorMessage(view.html, 'Les mots de passe ne correspondent pas.');
-  assert.deepEqual(upstream(), ['POST /auth/login no-cookie']);
+  // MAIR-1261 (F2 Cas 3): the mismatch is said under the confirmation field.
+  assert.deepEqual(alertTexts(view.html), ['Les deux mots de passe ne correspondent pas.']);
+  assert.match(view.html, /<input[^>]*id="new-password-confirmation"[^>]*aria-invalid="true"/);
+  assert.deepEqual(upstream(), ['POST /api/v1/auth/login no-cookie']);
 
-  await typeInto('new-password-confirmation', 'N3w-secret');
+  await typeInto('new-password-confirmation', 'N3w-secret-pass');
   await submit();
   const html = await view.waitFor((current) => current.includes('Connexion réussie.'));
 
   assert.match(html, /<h1[^>]*>Connexion<\/h1>/);
-  assert.match(html, /<p role="status"[^>]*>Connexion réussie\.<\/p>/);
-  assert.deepEqual(front.browserCalls.map((call) => call.path), ['/api/auth/login', '/api/auth/force_change_password', '/api/auth/login']);
-  assert.deepEqual(upstream(), ['POST /auth/login no-cookie', 'POST /auth/force_change_password no-cookie', 'POST /auth/login no-cookie']);
-  assert.equal(bff.requests[2].body.password, 'N3w-secret');
+  assert.match(html, /<div[^>]*role="status" data-tone="success"[\s\S]*?Connexion réussie\./);
+  assert.deepEqual(front.browserCalls.map((call) => call.path), ['/api/auth/login', '/api/auth/force_change_password', '/api/auth/login', '/api/security-alert']);
+  assert.deepEqual(upstream(), ['POST /api/v1/auth/login no-cookie', 'POST /api/v1/auth/force_change_password no-cookie', 'POST /api/v1/auth/login no-cookie', 'GET /api/v1/user/me/security-alert/ no-cookie']);
+  assert.equal(api.requests[2].body.password, 'N3w-secret-pass');
   assert.equal(front.cookies.get('accessToken'), 'fresh-access-token');
   assert.deepEqual(window.location.assigned, ['https://projects.mairie.test/projects?view=board']);
 });
 
 test('a first connection without a requested page ends on Dashboard', async () => {
   let logins = 0;
-  bff.on('POST', '/auth/login', () => (logins++ === 0
-    ? { status: 412, body: { token: 'first-connection-token' } }
+  api.on('POST', LOGIN, () => (logins++ === 0
+    ? firstConnection()
     : sessionReply('fresh-access-token')));
-  bff.on('POST', '/auth/force_change_password', { status: 204 });
+  api.on('POST', FORCE_CHANGE, { status: 200 });
   await renderLogin();
   await typeInto('email', 'alice@mairie.test');
   await typeInto('password', 'temporary');
   await submit();
   await view.waitFor((current) => current.includes('Nouveau mot de passe'));
-  await typeInto('new-password', 'N3w-secret');
-  await typeInto('new-password-confirmation', 'N3w-secret');
+  await typeInto('new-password', 'N3w-secret-pass');
+  await typeInto('new-password-confirmation', 'N3w-secret-pass');
   await submit();
   await view.waitFor((current) => current.includes('Connexion réussie.'));
   assert.deepEqual(window.location.assigned, ['https://dashboard.mairie.test/']);
 });
 
-test('an unreachable BFF is rendered as the unavailable-service message', async () => {
-  bff.on('POST', '/auth/login', { dropConnection: true });
+test('an unreachable API is rendered as the unavailable-service message', async () => {
+  api.on('POST', LOGIN, { dropConnection: true });
   await renderLogin();
 
   await typeInto('email', 'alice@mairie.test');
@@ -666,58 +766,36 @@ test('an unreachable BFF is rendered as the unavailable-service message', async 
   assert.equal(front.cookies.get('accessToken'), undefined);
 });
 
-// MAIR-153: Keycloak sign-in next to the password form.
-const withKeycloak = async (run) => {
-  const keys = ['KEYCLOAK_REALM_URL', 'KEYCLOAK_CLIENT_ID', 'LOGIN_FRONT_URL'];
-  const previous = Object.fromEntries(keys.map(key => [key, process.env[key]]));
-  Object.assign(process.env, { KEYCLOAK_REALM_URL: 'https://auth.mairie.test/realms/mairie360', KEYCLOAK_CLIENT_ID: 'core-api', LOGIN_FRONT_URL: 'https://login.mairie.test/' });
-  try { await run(); } finally {
-    for (const [key, value] of Object.entries(previous)) {
-      if (value === undefined) delete process.env[key];
-      else process.env[key] = value;
-    }
-  }
-};
-
-test('MAIR-153: a configured instance offers the Keycloak sign-in towards the requested page, password sign-in kept', async () => {
-  await withKeycloak(async () => {
-    await renderLogin({ redirect: 'https://projects.mairie.test/projects' });
-    assert.match(view.html, /<a href="\/api\/auth\/keycloak\?redirect=https%3A%2F%2Fprojects\.mairie\.test%2Fprojects"[^>]*>Se connecter avec le compte unique<\/a>/);
-    assert.match(view.html, /<input id="password" type="password"/);
-    assert.match(view.html, /<button type="submit"[^>]*>Se connecter<\/button>/);
-    assert.doesNotMatch(view.html, /role="(alert|status)"/);
-  });
+test('MAIR-895: the sign-in screen offers no single-account sign-in and ignores keycloakError', async () => {
+  await renderLogin({ redirect: 'https://projects.mairie.test/', keycloakError: 'account' });
+  assert.doesNotMatch(view.html, /compte unique|keycloak/i);
+  assert.doesNotMatch(view.html, /role="alert"/);
+  assert.match(view.html, /<button[^>]*type="submit"[^>]*>Se connecter<\/button>/);
+  assert.deepEqual(upstream(), []);
 });
 
-test('MAIR-153: without Keycloak settings the page shows the password sign-in only', async () => {
-  await renderLogin();
-  assert.doesNotMatch(view.html, /\/api\/auth\/keycloak/);
-  assert.doesNotMatch(view.html, /compte unique/);
-});
-
-test('MAIR-153: a Keycloak sign-in that came back without a session explains why, other values are ignored', async () => {
-  await withKeycloak(async () => {
-    await renderLogin({ keycloakError: 'account', redirect: 'https://projects.mairie.test/' });
-    assert.match(view.text(), /Aucun compte Mairie360 actif n’est associé à ce compte unique\. Contactez votre administrateur\./);
-    view.unmount();
-    await renderLogin({ keycloakError: 'cancelled' });
-    assert.match(view.text(), /La connexion avec le compte unique a été annulée\./);
-    view.unmount();
-    await renderLogin({ keycloakError: '<script>alert(1)</script>' });
-    assert.doesNotMatch(view.html, /role="alert"|script>alert/);
-  });
-});
-
-test('MAIR-153: a Keycloak error stops the automatic session resume so the message stays visible', async () => {
+test('MAIR-900: resumeSession is ignored, the form is shown and no renewal is requested', async () => {
   const previous = process.env.LOGIN_FRONT_URL;
   process.env.LOGIN_FRONT_URL = 'https://login.mairie.test/';
   try {
-    await renderLogin({ redirect: 'https://projects.mairie.test/', resumeSession: '1', keycloakError: 'expired' });
-    assert.match(view.text(), /a expiré ou a été interrompue/);
+    await renderLogin({ redirect: 'https://projects.mairie.test/', resumeSession: '1' });
     assert.doesNotMatch(view.text(), /Reprise de votre session/);
+    assert.match(view.html, /<button[^>]*type="submit"[^>]*>Se connecter<\/button>/);
     assert.deepEqual(upstream(), []);
   } finally {
     if (previous === undefined) delete process.env.LOGIN_FRONT_URL;
     else process.env.LOGIN_FRONT_URL = previous;
   }
+});
+
+test('MAIR-900 / MAIR-1267: the logout page, the Logout component and the session owner handlers are gone', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const root = path.resolve(__dirname, '..');
+  assert.equal(fs.existsSync(path.join(root, 'src/app/logout')), false);
+  assert.equal(fs.existsSync(path.join(root, 'src/components/Logout')), false);
+  // The single front renews and ends its session through its own BFF: Login only opens sessions.
+  assert.equal(fs.existsSync(path.join(root, 'src/app/api/auth/logout')), false);
+  assert.equal(fs.existsSync(path.join(root, 'src/app/api/auth/refresh')), false);
+  assert.equal(fs.existsSync(path.join(root, 'src/lib/server-session.ts')), false);
 });

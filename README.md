@@ -35,9 +35,9 @@ l’UI sont conservés. L’audit bloquant reste requis ; braces demeure un
 blocage indépendant. Les vérifications du candidat et son intégration
 protégée sur main restent nécessaires avant de déclarer la livraison.
 
-Provide the Mairie360 sign-in entry point and mandatory first-sign-in password change. The service turns BFF User responses into session cookies usable by the other interfaces.
+Provide the Mairie360 sign-in entry point and mandatory first-sign-in password change. The service calls the authentication API (`Auth_API`) directly, without a BFF, and turns its responses into session cookies usable by the other interfaces.
 
-Fournir le point d’entrée de connexion de Mairie360 et le parcours de changement de mot de passe obligatoire à la première connexion. Le service transforme les réponses de BFF User en cookies de session utilisables par les autres interfaces.
+Fournir le point d’entrée de connexion de Mairie360 et le parcours de changement de mot de passe obligatoire à la première connexion. Le service appelle directement l’API d’authentification (`Auth_API`), sans BFF, et transforme ses réponses en cookies de session utilisables par les autres interfaces.
 
 Authentication POST requests require `Sec-Fetch-Site: same-origin`; an Origin header must match the public `LOGIN_FRONT_URL` (or the request origin when unset). Login and first-password-change routes also require `application/json`. The same checks protect the matching published BFF proxy operations. Refused requests return uncached403/415 before any BFF call or cookie change.
 
@@ -64,23 +64,16 @@ blanket RGAA or authentication compliance claim.
 
 ## Contracts and background / Contrats et compléments
 
-### Functional-only stabilization (MAIR-403 / MAIR-143)
+### Sign-in stabilization (MAIR-403 / MAIR-143, trimmed by MAIR-900)
 
-Opening `/logout` waits for **Se déconnecter**; it makes no mount-time request.
-A synchronous single-flight guard covers the existing upstream call, local
-cookie expiry and return to standalone Login. A rejected session (HTTP401)
-still requires successful local expiry; other refusals offer explicit retry.
-Pending sign-in/password-change requests also reject duplicate submissions
-and freeze their inputs. No frontend HTTP adapter, API/BFF, contract, security
-check, workflow or deployment configuration changes in this correction.
+Pending sign-in/password-change requests reject duplicate submissions and freeze their inputs.
+The `/logout` page and the session resume were removed from this front (MAIR-900), then the server
+handlers `POST /api/auth/logout` and `POST /api/auth/refresh`: the single front renews and ends its session through its BFF.
 
-Ouvrir `/logout` reste sans effet jusqu'au clic **Se déconnecter**. La garde
-synchrone couvre aussi l'expiration locale et le retour à Login ; les refus
-permettent une reprise explicite sans faux succès. Les champs de connexion
-restent figés pendant l'envoi. Les tests HTTP mesurent réellement les TSX,
-avec les seuils existants inchangés ; les cookies jetables de recette ne
-prouvent pas une révocation réelle. Les nouveaux travaux RGAA de la branche
-mixte restent séparés et les contrôles présents sur main sont conservés.
+Les requêtes de connexion et de changement de mot de passe en cours rejettent les doubles soumissions
+et figent leurs champs. La page `/logout` et la reprise de session ont été retirées de ce front
+(MAIR-900), puis les handlers serveur `POST /api/auth/logout` et `POST /api/auth/refresh` : le front unique
+renouvelle et ferme sa session par son BFF.
 
 ### Image packaging (MAIR-436 / issue #139)
 

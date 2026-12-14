@@ -15,10 +15,13 @@ personas: 4
 erased: 1
 erase:
   - name: archive the persona's account (admin)
-    request: {method: DELETE, path: "/admin/users/{{user_id}}", headers: {Cookie: "accessToken={{env.ADMIN_JWT}}", Origin: "http://localhost:5000"}}
-    expect: [204]
+    target: core
+    request: {method: DELETE, path: "/api/v1/admin/users/{{user_id}}/", headers: {Authorization: "Bearer {{env.ADMIN_JWT}}"}}
 browser:
   target: http://localhost:5000
+  # The sign-in page never reaches network idle in this stack (page.goto timed out after 30 s): the
+  # pages are read once loaded, after the engine's settle delay.
+  wait_until: load
   # Public pages: no session.
   pages:
     - name: sign-in

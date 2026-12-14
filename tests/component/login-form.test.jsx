@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { axe } from "jest-axe";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import Login from '@/components/Login';
+import { flushAnnouncements } from "@tests/component/announcements";
 
 const requestedFront = "https://projects.example.invalid/expected";
 let fetchMock;
@@ -52,7 +53,8 @@ describe("Login form", () => {
     fetchMock.mockResolvedValueOnce(authResponse({ success: true }));
     await user.click(screen.getByRole("button", { name: "Se connecter" }));
     await waitFor(() => expect(navigate).toHaveBeenCalledExactlyOnceWith(requestedFront));
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    // The second sign-in, then its pending security alert (MAIR-773).
+    expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
   it("keeps one lock across password confirmation and reconnection, clearing stale pending feedback on transport failure", async () => {
@@ -66,8 +68,8 @@ describe("Login form", () => {
     await enterCredentials(user);
     await user.click(screen.getByRole("button", { name: "Se connecter" }));
     await screen.findByRole("heading", { name: "Nouveau mot de passe" });
-    await user.type(screen.getByLabelText("Nouveau mot de passe", { exact: true }), "updated-test-password");
-    await user.type(screen.getByLabelText("Confirmer le mot de passe"), "updated-test-password");
+    await user.type(screen.getByLabelText("Nouveau mot de passe", { exact: true }), "updated-test-password-1");
+    await user.type(screen.getByLabelText("Confirmer le mot de passe"), "updated-test-password-1");
     const form = document.querySelector("form");
     act(() => { fireEvent.submit(form); fireEvent.submit(form); });
     expect(fetchMock).toHaveBeenCalledTimes(2);
@@ -75,6 +77,7 @@ describe("Login form", () => {
     expect(screen.getByLabelText("Confirmer le mot de passe").disabled).toBe(true);
     await act(async () => change.resolve(authResponse({ success: true })));
     expect(fetchMock).toHaveBeenCalledTimes(3);
+    await flushAnnouncements();
     expect(screen.getByRole("status").textContent).toBe("Mot de passe modifié. Connexion en cours…");
     expect(screen.getByRole("textbox", { name: "Email professionnel" }).disabled).toBe(true);
     act(() => fireEvent.submit(form));
@@ -91,7 +94,7 @@ describe("Login form", () => {
     fireEvent.submit(document.querySelector("form"));
 
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(screen.getByRole("alert").textContent).toContain("Veuillez renseigner");
+    expect(screen.getAllByRole("alert").map((node) => node.textContent)).toEqual(["Renseignez votre email professionnel.", "Renseignez votre mot de passe."]);
   });
 
   it("shows a refused login without navigating or reporting success", async () => {
@@ -152,6 +155,7 @@ describe("Login form", () => {
     await user.click(screen.getByRole("button", { name: "Se connecter" }));
 
     await waitFor(() => expect(navigate).toHaveBeenCalledExactlyOnceWith(requestedFront));
+    await flushAnnouncements();
     expect(screen.getByRole("status").textContent).toBe("Connexion réussie.");
   });
 
@@ -170,14 +174,14 @@ describe("Login form", () => {
     expect(navigate).not.toHaveBeenCalled();
     const password = screen.getByLabelText("Nouveau mot de passe", { exact: true });
     const confirmation = screen.getByLabelText("Confirmer le mot de passe");
-    await user.type(password, "updated-test-password");
-    await user.type(confirmation, "different-test-password");
+    await user.type(password, "updated-test-password-1");
+    await user.type(confirmation, "different-test-password-2");
     await user.click(screen.getByRole("button", { name: "Modifier le mot de passe" }));
-    expect((await screen.findByRole("alert")).textContent).toBe("Les mots de passe ne correspondent pas.");
+    expect((await screen.findByRole("alert")).textContent).toBe("Les deux mots de passe ne correspondent pas.");
     expect(fetchMock).toHaveBeenCalledTimes(1);
 
     await user.clear(confirmation);
-    await user.type(confirmation, "updated-test-password");
+    await user.type(confirmation, "updated-test-password-1");
     await user.click(screen.getByRole("button", { name: "Modifier le mot de passe" }));
     await waitFor(() => expect(navigate).toHaveBeenCalledExactlyOnceWith(requestedFront));
 
@@ -185,12 +189,31 @@ describe("Login form", () => {
       "/api/auth/login",
       "/api/auth/force_change_password",
       "/api/auth/login",
+      "/api/security-alert",
     ]);
-    expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ newPassword: "updated-test-password" });
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ newPassword: "updated-test-password-1" });
     expect(JSON.parse(fetchMock.mock.calls[2][1].body)).toEqual({
       email: "agent@example.invalid",
-      password: "updated-test-password",
+      password: "updated-test-password-1",
     });
+  });
+
+  it("MAIR-1261 clears the mismatch once the new password is edited to match the confirmation", async () => {
+    fetchMock.mockResolvedValueOnce(authResponse({ requiresPasswordChange: true }));
+    const user = userEvent.setup();
+    render(<Login redirectUrl={requestedFront} navigate={vi.fn()} />);
+    await enterCredentials(user);
+    await user.click(screen.getByRole("button", { name: "Se connecter" }));
+    await screen.findByRole("heading", { name: "Nouveau mot de passe" });
+    const password = screen.getByLabelText("Nouveau mot de passe", { exact: true });
+    await user.type(password, "updated-test-password-1");
+    await user.type(screen.getByLabelText("Confirmer le mot de passe"), "updated-test-password-2");
+    await user.click(screen.getByRole("button", { name: "Modifier le mot de passe" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("Les deux mots de passe ne correspondent pas.");
+    await user.clear(password);
+    await user.type(password, "updated-test-password-2");
+    expect(screen.queryByText("Les deux mots de passe ne correspondent pas.")).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("has labeled controls, keyboard focus and no serious axe violations", async () => {
