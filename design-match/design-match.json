@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "artifact": "artifact",
+  "artifactName": "Login Mairie360",
+  "inject": true,
+  "server": {
+    "install": "npm ci",
+    "build": "npm run build",
+    "start": "node design-match/start.mjs",
+    "ready": "http://127.0.0.1:4011/__design-match/ready"
+  },
+  "baseUrl": "http://127.0.0.1:5000",
+  "scenarioUrl": "http://127.0.0.1:4011/__design-match/scenario",
+  "busy": "[aria-busy=\"true\"], .mairie-skeleton",
+  "frames": {
+    "connexion/formulaire/vide/clair": {},
+    "connexion/formulaire/erreur/clair": { "scenario": "refused", "steps": [{ "fill": "#email", "value": "claire.martin@saint-andre.fr" }, { "fill": "#password", "value": "mot-de-passe-faux" }, { "click": "main button[type=submit]" }, { "wait": 800 }] },
+    "connexion/formulaire/service-indisponible/clair": { "scenario": "unavailable", "steps": [{ "fill": "#email", "value": "claire.martin@saint-andre.fr" }, { "fill": "#password", "value": "mot-de-passe" }, { "click": "main button[type=submit]" }, { "wait": 800 }] },
+    "connexion/première-connexion/formulaire/clair": { "scenario": "first-connection", "steps": [{ "fill": "#email", "value": "claire.martin@saint-andre.fr" }, { "fill": "#password", "value": "mot-de-passe" }, { "click": "main button[type=submit]" }, { "wait": 800 }] },
+    "connexion/mot-de-passe-oublié/formulaire/clair": { "route": "/forgot-password" },
+    "connexion/mot-de-passe-oublié/lien-envoyé/clair": { "route": "/forgot-password", "steps": [{ "fill": "#recovery-email", "value": "claire.martin@saint-andre.fr" }, { "click": "main button[type=submit]" }, { "wait": 800 }] },
+    "connexion/réinitialisation/formulaire/clair": { "route": "/reset-password?token=00000000-0000-4000-8000-000000000002" },
+    "connexion/réinitialisation/lien-expiré/clair": { "route": "/reset-password" },
+    "connexion/passkey/refusée/clair": { "skip": "La fenêtre WebAuthn du navigateur n’est pas simulée par le moteur." },
+    "connexion/double-authentification/code/clair": { "scenario": "two-factor", "steps": [{ "fill": "#email", "value": "claire.martin@saint-andre.fr" }, { "fill": "#password", "value": "mot-de-passe" }, { "click": "main button[type=submit]" }, { "wait": 800 }] },
+    "connexion/double-authentification/code-de-secours/clair": { "scenario": "two-factor", "steps": [{ "fill": "#email", "value": "claire.martin@saint-andre.fr" }, { "fill": "#password", "value": "mot-de-passe" }, { "click": "main button[type=submit]" }, { "wait": 800 }, { "click": "main button", "text": "code de secours" }, { "wait": 300 }] },
+    "connexion/sécuriser/choix/clair": { "scenario": "setup-required", "steps": [{ "fill": "#email", "value": "claire.martin@saint-andre.fr" }, { "fill": "#password", "value": "mot-de-passe" }, { "click": "main button[type=submit]" }, { "wait": 800 }] },
+    "connexion/alerte/activité-inhabituelle/clair": { "skip": "L’alerte suit une connexion réussie, que le serveur simulé ne sert pas encore." },
+    "connexion/accessibilité/déclaration/clair": { "skip": "Le front n’a pas encore de déclaration d’accessibilité (MAIR-1318)." }
+  }
+}
