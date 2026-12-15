@@ -7,6 +7,7 @@
 //   npm run build && node design-match/start.mjs
 
 import { spawn } from 'node:child_process';
+import { get } from 'node:http';
 import { cpSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -16,14 +17,16 @@ import { startMockAuthApi } from './mock-auth-api.mjs';
 const root = fileURLToPath(new URL('..', import.meta.url));
 const FRONT = 'http://127.0.0.1:5000';
 
-const frontReady = async () => {
-  try {
-    const response = await fetch(`${FRONT}/`, { redirect: 'manual', signal: AbortSignal.timeout(2000) });
-    return response.status < 500;
-  } catch {
-    return false;
-  }
-};
+// A loopback probe of the local build (node:http: the front only listens on 127.0.0.1, no TLS involved).
+const frontReady = () =>
+  new Promise(resolve => {
+    const request = get(`${FRONT}/`, { timeout: 2000 }, response => {
+      response.resume();
+      resolve(response.statusCode < 500);
+    });
+    request.on('timeout', () => request.destroy());
+    request.on('error', () => resolve(false));
+  });
 
 const api = await startMockAuthApi({ frontReady, log: line => console.log(`[mock-auth-api] ${line}`) });
 console.log(`[mock-auth-api] ${api.url}`);
