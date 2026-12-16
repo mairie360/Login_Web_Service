@@ -221,7 +221,7 @@ test('generated manifests may only contain their expected data and completion ca
 
 const nextFixtures = path.join(__dirname, 'fixtures/client-bundle-next');
 
-test('actual Next 16.4.2 data manifests accept the generated comma sequence and reject executable additions', () => fixture(({ root, write, options }) => {
+test('actual Next 16.4.3 data manifests accept the generated comma sequence and reject executable additions', () => fixture(({ root, write, options }) => {
   for (const name of ['_buildManifest.js', '_ssgManifest.js']) {
     const file = path.join(root, '.next/static/build-id', name);
     const source = fs.readFileSync(path.join(nextFixtures, name), 'utf8');
@@ -276,7 +276,7 @@ test('the only unmapped executable exception is the exact official pinned Next p
 
 test('Next generated fixtures retain their recorded output hashes and official package provenance', () => {
   const provenance = JSON.parse(fs.readFileSync(path.join(nextFixtures, 'provenance.json'), 'utf8'));
-  assert.equal(provenance.next, '16.4.2');
+  assert.equal(provenance.next, '16.4.3');
   assert.equal(provenance.officialPackage.polyfillSha256, '0973c1d64c88adc8e3c950410cb58b288f72118d5965b78049438deb8f2f9683');
   for (const [name, expected] of Object.entries(provenance.files)) {
     assert.equal(createHash('sha256').update(fs.readFileSync(path.join(nextFixtures, name))).digest('hex'), expected.sha256, name);

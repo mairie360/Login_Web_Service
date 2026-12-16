@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
   buildContentSecurityPolicy,
+  buildReportingEndpoints,
   createNonce,
   NONCE_REQUEST_HEADER,
 } from "@mairie360/lib-components/shared";
@@ -21,6 +22,8 @@ export function middleware(request: NextRequest) {
 
   const response = NextResponse.next({ request: { headers: requestHeaders } });
   response.headers.set("Content-Security-Policy", contentSecurityPolicy);
+  // lib-components 3 (MAIR-1307): the policy reports its violations to /api/csp-report (report-to csp-endpoint).
+  response.headers.set("Reporting-Endpoints", buildReportingEndpoints());
   if (request.nextUrl.pathname === "/reset-password" || request.nextUrl.pathname === "/forgot-password") {
     response.headers.set("Referrer-Policy", "no-referrer");
     response.headers.set("Cache-Control", "no-store");
