@@ -17,7 +17,11 @@ test('every page gets a per-request nonce CSP forwarded to Next.js', () => {
   assert.ok(nonce);
   assert.match(csp, new RegExp(`script-src 'self' 'nonce-${nonce}' 'strict-dynamic'`));
   assert.match(csp, new RegExp(`style-src 'self' 'nonce-${nonce}';`));
-  assert.match(csp, /style-src-attr 'unsafe-inline'/);
+  // lib-components 3 (MAIR-1307): no style attribute at all, and the violations are reported to this front.
+  assert.match(csp, /style-src-attr 'none'/);
+  assert.doesNotMatch(csp, /'unsafe-inline'/);
+  assert.match(csp, /report-to csp-endpoint; report-uri \/api\/csp-report/);
+  assert.equal(first.headers.get('reporting-endpoints'), 'csp-endpoint="/api/csp-report"');
   assert.match(csp, /form-action 'self'/);
   assert.match(csp, /frame-ancestors 'none'/);
   assert.equal(first.headers.get('x-middleware-request-content-security-policy'), csp);

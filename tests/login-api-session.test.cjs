@@ -26,10 +26,11 @@ test('MAIR-1238 a sign-in of the API creates the shared frontend session without
   const response = await login.POST(request());
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), { success: true });
-  const a = response.cookies.get('accessToken'), r = response.cookies.get('refreshToken');
+  // MAIR-1287: host-only cookies, never on the parent domain.
+  const a = response.cookies.get('__Host-accessToken'), r = response.cookies.get('__Secure-refreshToken');
   assert.equal(a.value, 'api-access'); assert.equal(r.value, 'api-refresh');
-  assert.deepEqual({ domain: a.domain, path: a.path, httpOnly: a.httpOnly, secure: a.secure, sameSite: a.sameSite }, { domain: '.mairie.example', path: '/', httpOnly: true, secure: true, sameSite: 'strict' });
-  assert.deepEqual({ domain: r.domain, path: r.path, httpOnly: r.httpOnly, secure: r.secure, sameSite: r.sameSite, maxAge: r.maxAge }, { domain: '.mairie.example', path: '/api', httpOnly: true, secure: true, sameSite: 'strict', maxAge: 2592000 });
+  assert.deepEqual({ domain: a.domain, path: a.path, httpOnly: a.httpOnly, secure: a.secure, sameSite: a.sameSite }, { domain: undefined, path: '/', httpOnly: true, secure: true, sameSite: 'strict' });
+  assert.deepEqual({ domain: r.domain, path: r.path, httpOnly: r.httpOnly, secure: r.secure, sameSite: r.sameSite, maxAge: r.maxAge }, { domain: undefined, path: '/api', httpOnly: true, secure: true, sameSite: 'strict', maxAge: 2592000 });
   assert.equal(response.headers.get('authorization'), null); assert.equal(response.headers.get('cache-control'), 'no-store');
 });
 test('MAIR-1238 cookies set by the upstream are never adopted nor forwarded', async () => {
