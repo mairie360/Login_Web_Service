@@ -47,6 +47,10 @@ FROM runtime-base AS runner
 ENV NODE_ENV=production
 ENV HOSTNAME="0.0.0.0"
 ENV PORT=5000
+# Memory: the front runs under the 256 MiB limit of a front in the chart. On Node 24 V8 keeps a heap far larger than the
+# live data (about 55 MiB used for 180-240 MiB reserved under the k6 load) and the container is OOM-killed. Bounding the old
+# generation and the young generation brings the peak from 320-420 MiB to about 190 MiB locally.
+ENV NODE_OPTIONS="--max-old-space-size=96 --max-semi-space-size=4"
 
 # On copie le dossier standalone qui contient déjà son propre node_modules
 # Note: Assure-toi que "output: 'standalone'" est bien activé dans ton next.config.js
