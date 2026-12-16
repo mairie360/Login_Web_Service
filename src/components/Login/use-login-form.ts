@@ -50,8 +50,14 @@ export function useLoginForm({ redirectUrl, navigate }: LoginFormOptions) {
   const [pendingOffer, setPendingOffer] = useState<PasskeyOfferFlags | undefined>(undefined);
   const [isAcknowledging, setIsAcknowledging] = useState(false);
   const submissionPending = useRef(false);
+  // The password of the sign-in in progress: the proof the API asks before adding a passkey (F8). Kept only until the
+  // offer is decided, never stored.
+  const signInPassword = useRef("");
+  const [passkeyProof, setPasskeyProof] = useState("");
 
   const redirectAfterLogin = () => {
+    signInPassword.current = "";
+    setPasskeyProof("");
     if (redirectUrl) {
       navigate(redirectUrl);
     }
@@ -60,8 +66,10 @@ export function useLoginForm({ redirectUrl, navigate }: LoginFormOptions) {
   // MAIR-811 (F8): after a password sign-in, propose a passkey when the mairie accepts them, the account has none, the
   // browser can create one and the agent did not decline it on this device; otherwise open the module.
   const finishPasswordSignIn = (offer?: PasskeyOfferFlags) => {
-    if (shouldOfferPasskey(offer)) {
+    // Without the password of this sign-in (none was typed), the API would refuse the creation: no offer.
+    if (shouldOfferPasskey(offer) && signInPassword.current) {
       setIsTwoFactor(false);
+      setPasskeyProof(signInPassword.current);
       setIsPasskeyOffer(true);
       return;
     }
@@ -102,6 +110,7 @@ export function useLoginForm({ redirectUrl, navigate }: LoginFormOptions) {
   };
 
   const loginWithPassword = async (passwordValue: string) => {
+    signInPassword.current = passwordValue;
     const response = await fetch("/api/auth/login", {
       method: "POST",
       headers: {
@@ -260,7 +269,7 @@ export function useLoginForm({ redirectUrl, navigate }: LoginFormOptions) {
     dismissError: () => { setErrorMessage(""); setErrorDescription(""); },
     completeTwoFactor: () => { void afterSignIn(); },
     completePasswordSecondStep: (offer?: PasskeyOfferFlags) => { void afterSignIn(offer); },
-    finishPasskeyOffer: redirectAfterLogin,
+    finishPasskeyOffer: redirectAfterLogin, passkeyProof,
     restartAfterExpiredSession,
     backToCredentials: () => { setIsTwoFactor(false); setIsTwoFactorSetup(false); },
     onSubmit: isPasswordChange ? handlePasswordChange : handleLogin,
