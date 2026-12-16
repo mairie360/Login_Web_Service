@@ -81,7 +81,7 @@ test('CI uses Node 24 and the toolchain supports npm release-age policy', () => 
 
 test('Docker dependency installation requires ephemeral secret and policy mounts', () => {
   const dockerfile = read('Dockerfile');
-  assert.match(dockerfile, /^# syntax=docker\/dockerfile:1$/m);
+  assert.match(dockerfile, /^# syntax=docker\/dockerfile:1@sha256:[a-f0-9]{64}$/m); // frontend pinned by digest
   assert.doesNotMatch(dockerfile, /^(?:ARG|ENV)\s+NODE_AUTH_TOKEN\b/m);
   assert.doesNotMatch(dockerfile, /echo.*(?:_authToken|NODE_AUTH_TOKEN)|npm config set.*(?:token|auth)/i);
   assert.match(dockerfile, /RUN --mount=type=secret,id=node_auth_token,env=NODE_AUTH_TOKEN,required=true \\\n\s+--mount=type=bind,source=\.npmrc,target=\/app\/\.npmrc \\\n\s+npm ci\s*\n/);
