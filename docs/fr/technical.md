@@ -2,7 +2,7 @@
 
 ## UI partagée 2.9.0 — MAIR-1261
 
-Le front épingle `@mairie360/lib-components@3.0.0` (entrée 3.0.0 ajoutée à `tests/fixtures/shared-ui-releases.json`). La version 3 garde les cookies de session sur l’hôte de Login et les transmet par `/api/auth/handoff` (MAIR-1287), se passe de tout attribut `style` et signale les violations de la CSP (MAIR-1307) : la boîte d’un champ porte la couleur du texte, l’input en hérite.
+Le front épingle `@mairie360/lib-components@3.0.1` (entrées 3.0.0 et 3.0.1 de `tests/fixtures/shared-ui-releases.json` ; la 3.0.1 donne au titre de page son interligne sans `!important`, pour que l’espacement de texte de l’utilisateur s’applique, RGAA 10.12). La version 3 garde les cookies de session sur l’hôte de Login et les transmet par `/api/auth/handoff` (MAIR-1287), se passe de tout attribut `style` et signale les violations de la CSP (MAIR-1307) : la boîte d’un champ porte la couleur du texte, l’input en hérite.
 
 Le front épingle `@mairie360/lib-components@2.9.0` (entrées 2.8.0 et 2.9.0 ajoutées à `tests/fixtures/shared-ui-releases.json`). Les changements 2.7 → 2.9 ne touchent aucun composant rendu par Login, hormis le `municipal-theme.css` partagé. Les routes de connexion et de changement forcé renvoient désormais une `description` à côté de `message` pour une connexion refusée (401) et un nouveau mot de passe refusé (400) ; `use-login-form.ts` l’affiche en seconde ligne de l’`ErrorAlert`.
 
@@ -193,6 +193,8 @@ npm run build
 ```
 
 Le paquet contient du TypeScript orval, pas d’`openapi.json` : [scripts/orval-contract.mjs](../../scripts/orval-contract.mjs) en reconstruit le document OpenAPI et `contracts:sync` l’écrit dans `contracts/openapi.json` (lu par le proxy et les tests). `contracts:check` échoue si la version n’est pas une version exacte acceptée ([scripts/contract-version.mjs](../../scripts/contract-version.mjs)), si le paquet installé diffère de `package.json`, si un paquet `@mairie360/bff-*-openapi` apparaît (ce front n’a pas de BFF) ou si l’instantané est périmé. Les route handlers importent leurs types depuis `@mairie360/auth-api-openapi/model` et leurs chemins depuis les helpers `get…Url()` du paquet (`src/lib/auth-api.ts`). Les fichiers `docker-compose*.yml` ne bougent pas : ils lancent `auth-api` sur `${UPSTREAM_TAG:-dev}`.
+
+Une pull request peut aussi épingler `0.0.0-pr-<n>-<sha7>`, la préversion que la CICD publie pour une pull request ouverte de l’API (MAIR-1244), pour tester un changement de contrat avant sa fusion ; la vérification `contract_pins` de mairie360/CICD échoue tant qu’elle n’est pas remplacée par la `0.0.0-dev-<sha7>` du commit de fusion.
 
 Les tests unitaires exécutent les route handlers et le proxy avec le vrai `fetch` contre une fausse API d’authentification servie en HTTP ([tests/support/contract-mock-server.cjs](../../tests/support/contract-mock-server.cjs)) et pilotée par `contracts/openapi.json` : toute requête hors contrat (chemin, méthode, paramètre, corps), tout succès mocké non conforme à son schéma ou tout appel vers une autre origine fait échouer le test. Les refus, que le paquet ne type pas, sont mockés tels que l’API les envoie : en `text/plain`. [tests/network-calls.test.cjs](../../tests/network-calls.test.cjs) recense chaque `fetch` du code et échoue sur un appel qui n’est ni une opération déclarée atteinte par `authApiUrl()` ni un route handler de même origine, ainsi que sur toute variable d’amont autre que `AUTH_API_URL`.
 

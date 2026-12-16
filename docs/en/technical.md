@@ -2,7 +2,7 @@
 
 ## Shared UI 2.9.0 — MAIR-1261
 
-The front pins `@mairie360/lib-components@3.0.0` (entry 3.0.0 added to `tests/fixtures/shared-ui-releases.json`). Version 3 keeps the session cookies on the Login host and hands them over through `/api/auth/handoff` (MAIR-1287), styles without any `style` attribute and reports CSP violations (MAIR-1307): the control box of a field carries its text colour, the input inherits it.
+The front pins `@mairie360/lib-components@3.0.1` (entries 3.0.0 and 3.0.1 in `tests/fixtures/shared-ui-releases.json`; 3.0.1 gives the page title its line height without `!important`, so a user's text spacing applies, RGAA 10.12). Version 3 keeps the session cookies on the Login host and hands them over through `/api/auth/handoff` (MAIR-1287), styles without any `style` attribute and reports CSP violations (MAIR-1307): the control box of a field carries its text colour, the input inherits it.
 
 The front pins `@mairie360/lib-components@2.9.0` (entries 2.8.0 and 2.9.0 added to `tests/fixtures/shared-ui-releases.json`). The 2.7 → 2.9 changes touch none of the components Login renders, except the shared `municipal-theme.css`. The login and force-change routes now answer a `description` next to `message` for a refused sign-in (401) and a refused new password (400); `use-login-form.ts` shows it as the second line of the `ErrorAlert`.
 
@@ -192,6 +192,8 @@ npm run build
 ```
 
 The package contains orval TypeScript, not `openapi.json`: [scripts/orval-contract.mjs](../../scripts/orval-contract.mjs) rebuilds the OpenAPI document from it and `contracts:sync` writes it to `contracts/openapi.json` (read by the proxy and the tests). `contracts:check` fails if the version is not an accepted exact version ([scripts/contract-version.mjs](../../scripts/contract-version.mjs)), if the installed package differs from `package.json`, if a `@mairie360/bff-*-openapi` package appears (this front has no BFF) or if the snapshot is stale. Route handlers import their types from `@mairie360/auth-api-openapi/model` and their paths from the `get…Url()` helpers of the package (`src/lib/auth-api.ts`). The `docker-compose*.yml` files do not move: they run `auth-api` on `${UPSTREAM_TAG:-dev}`.
+
+A pull request may also pin `0.0.0-pr-<n>-<sha7>`, the preview the CICD publishes for an open pull request of the API (MAIR-1244), to test a contract change before the API merges it; the `contract_pins` check of mairie360/CICD fails until it is replaced by the `0.0.0-dev-<sha7>` of the merge commit.
 
 Unit tests run the route handlers and the proxy with the real `fetch` against a fake authentication API served over HTTP ([tests/support/contract-mock-server.cjs](../../tests/support/contract-mock-server.cjs)) and driven by `contracts/openapi.json`: any request outside the contract (path, method, parameter, body), any mocked success that does not match its schema, or any call to another origin fails the test. Refusals, which the package does not type, are mocked as the API sends them: `text/plain`. [tests/network-calls.test.cjs](../../tests/network-calls.test.cjs) lists every `fetch` of the source and fails on a call that is neither a declared operation reached through `authApiUrl()` nor a same-origin route handler, and on any upstream variable other than `AUTH_API_URL`.
 
