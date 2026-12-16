@@ -106,15 +106,26 @@ export function reads(data) {
   sleep(1);
 }
 
-// `accessToken=…; refreshToken=…` from the Set-Cookie headers of the sign-in reply, or '' when none.
+// The session cookies of a sign-in reply as a `name=value; name=value` string, or '' when the access cookie is missing.
+// Login sets host-only cookies named after NODE_ENV (MAIR-1287): `__Host-accessToken` / `__Secure-refreshToken` in the
+// production image the gate runs, `accessToken` / `refreshToken` otherwise. The first name present of each pair wins.
+const SESSION_COOKIES = [
+  ['__Host-accessToken', 'accessToken'],
+  ['__Secure-refreshToken', 'refreshToken'],
+];
 function sessionCookies(response) {
-  const names = ['accessToken', 'refreshToken'];
   const pairs = [];
-  for (const name of names) {
-    const cookie = response.cookies[name] && response.cookies[name][0];
-    if (cookie && cookie.value) pairs.push(`${name}=${cookie.value}`);
+  for (const names of SESSION_COOKIES) {
+    for (const name of names) {
+      const cookie = response.cookies[name] && response.cookies[name][0];
+      if (cookie && cookie.value) {
+        pairs.push(`${name}=${cookie.value}`);
+        break;
+      }
+    }
   }
-  return pairs.length && pairs[0].startsWith('accessToken=') ? pairs.join('; ') : '';
+  // The access cookie comes first: without it there is no session, whatever else was set.
+  return pairs.length && /^(__Host-)?accessToken=/.test(pairs[0]) ? pairs.join('; ') : '';
 }
 
 export function writes() {
