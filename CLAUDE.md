@@ -52,6 +52,8 @@ Suites:
 
 The only contract is **the authentication API's, as published in `@mairie360/auth-api-openapi`**, pinned to an exact version in `package.json`: a release `X.Y.Z`, or the `0.0.0-dev-<sha7>` package the CICD publishes for each commit of the API's `main`, or, once that commit is released on staging, its `0.0.0-staging.<sha7>` package (`scripts/contract-version.mjs` is the policy; ranges are refused). Never copy it from a checkout of the API: the local `APIs/Auth_API` can be ahead of what is published. The package is orval output (`endpoints/authAPIMairie360.ts` + `model/*.ts`, no `openapi.json`, and its `main` points to a missing `index.ts`), so:
 
+A pull request may also pin `0.0.0-pr-<n>-<sha7>`, the preview the CICD publishes for an open pull request of the API (MAIR-1244), to test a contract change before the API merges it; the `contract_pins` check of mairie360/CICD fails until it is replaced by the `0.0.0-dev-<sha7>` of the merge commit.
+
 - `scripts/orval-contract.mjs` rebuilds an OpenAPI document from it, using the TypeScript compiler API. It writes that document to the committed `contracts/openapi.json`, which the proxy imports at build time and the tests load. Never hand-edit it.
 - orval keeps paths, methods, parameters, bodies, success models and JSDoc constraints (`@minLength`, `@nullable`…).
   - It drops formats (email), examples, response headers and every non-success status. Success is exposed as `2XX`: the `412` of the login, the `202` variants and the plain-text refusals are not typed.
