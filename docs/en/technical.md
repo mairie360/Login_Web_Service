@@ -2,6 +2,8 @@
 
 ## Shared UI 2.9.0 — MAIR-1261
 
+The front pins `@mairie360/lib-components@3.0.0` (entry 3.0.0 added to `tests/fixtures/shared-ui-releases.json`). Version 3 keeps the session cookies on the Login host and hands them over through `/api/auth/handoff` (MAIR-1287), styles without any `style` attribute and reports CSP violations (MAIR-1307): the control box of a field carries its text colour, the input inherits it.
+
 The front pins `@mairie360/lib-components@2.9.0` (entries 2.8.0 and 2.9.0 added to `tests/fixtures/shared-ui-releases.json`). The 2.7 → 2.9 changes touch none of the components Login renders, except the shared `municipal-theme.css`. The login and force-change routes now answer a `description` next to `message` for a refused sign-in (401) and a refused new password (400); `use-login-form.ts` shows it as the second line of the `ErrorAlert`.
 
 ## Shared footer — MAIR-180
@@ -30,7 +32,7 @@ in each environment; no BFF/API contract or secret is added.
 
 ## Architecture and request handling
 
-Next.js 16.4.2, React 19 and TypeScript application using the App Router. The browser calls same-origin routes; the Next.js server calls the **authentication API** (`Auth_API`) directly. There is no BFF between them.
+Next.js 16.4.3, React 19 and TypeScript application using the App Router. The browser calls same-origin routes; the Next.js server calls the **authentication API** (`Auth_API`) directly. There is no BFF between them.
 
 ```mermaid
 flowchart LR
@@ -174,7 +176,7 @@ The refresh token is kept in a separate HttpOnly, SameSite strict `refreshToken`
 
 The generic proxy returns 400 for an invalid path, 404 for a path outside its allow-list, 405 for a disallowed method and 502 when the API is unreachable or times out. The responses of the probes are preserved.
 
-Every response carries `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy` and `Cross-Origin-Resource-Policy`, `Cross-Origin-Embedder-Policy` and `Cross-Origin-Opener-Policy` (`next.config.ts`), and `X-Powered-By` is disabled. [src/middleware.ts](../../src/middleware.ts) adds a `Content-Security-Policy` with a per-request nonce to every page (the sign-in page is public, so there is no authentication gate), which Next.js applies to its scripts. Pages are therefore rendered on demand (`dynamic = "force-dynamic"` in the layout). Stylesheets are limited to the origin and the nonce; only `style` attributes rendered by shared components are allowed through `style-src-attr 'unsafe-inline'`, and `next dev` also allows `'unsafe-eval'`. Any new external resource (image, font, API called from the browser) must be added to the policy in `src/lib/content-security-policy.ts`.
+Every response carries `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy` and `Cross-Origin-Resource-Policy`, `Cross-Origin-Embedder-Policy` and `Cross-Origin-Opener-Policy` (`next.config.ts`), and `X-Powered-By` is disabled. [src/middleware.ts](../../src/middleware.ts) adds a `Content-Security-Policy` with a per-request nonce to every page (the sign-in page is public, so there is no authentication gate), which Next.js applies to its scripts. Pages are therefore rendered on demand (`dynamic = "force-dynamic"` in the layout). Stylesheets are limited to the origin and the nonce; `style` attributes are refused (`style-src-attr 'none'`, lib-components 3, MAIR-1307: the shared components style through classes) and every violation is reported to `POST /api/csp-report` (`report-to csp-endpoint` with the `Reporting-Endpoints` header, `report-uri` for older browsers), which logs the directive, the origin or keyword blocked and the page path, nothing else; and `next dev` also allows `'unsafe-eval'`. Any new external resource (image, font, API called from the browser) must be added to the policy in `src/lib/content-security-policy.ts`.
 
 ## Synchronization and verification
 

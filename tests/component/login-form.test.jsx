@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { axe } from "jest-axe";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import Login from '@/components/Login';
+import { flushAnnouncements } from "@tests/component/announcements";
 
 const requestedFront = "https://projects.example.invalid/expected";
 let fetchMock;
@@ -76,6 +77,7 @@ describe("Login form", () => {
     expect(screen.getByLabelText("Confirmer le mot de passe").disabled).toBe(true);
     await act(async () => change.resolve(authResponse({ success: true })));
     expect(fetchMock).toHaveBeenCalledTimes(3);
+    await flushAnnouncements();
     expect(screen.getByRole("status").textContent).toBe("Mot de passe modifié. Connexion en cours…");
     expect(screen.getByRole("textbox", { name: "Email professionnel" }).disabled).toBe(true);
     act(() => fireEvent.submit(form));
@@ -153,6 +155,7 @@ describe("Login form", () => {
     await user.click(screen.getByRole("button", { name: "Se connecter" }));
 
     await waitFor(() => expect(navigate).toHaveBeenCalledExactlyOnceWith(`/api/auth/handoff?${new URLSearchParams({ redirect: requestedFront })}`));
+    await flushAnnouncements();
     expect(screen.getByRole("status").textContent).toBe("Connexion réussie.");
   });
 

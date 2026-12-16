@@ -2,6 +2,8 @@
 
 ## UI partagée 2.9.0 — MAIR-1261
 
+Le front épingle `@mairie360/lib-components@3.0.0` (entrée 3.0.0 ajoutée à `tests/fixtures/shared-ui-releases.json`). La version 3 garde les cookies de session sur l’hôte de Login et les transmet par `/api/auth/handoff` (MAIR-1287), se passe de tout attribut `style` et signale les violations de la CSP (MAIR-1307) : la boîte d’un champ porte la couleur du texte, l’input en hérite.
+
 Le front épingle `@mairie360/lib-components@2.9.0` (entrées 2.8.0 et 2.9.0 ajoutées à `tests/fixtures/shared-ui-releases.json`). Les changements 2.7 → 2.9 ne touchent aucun composant rendu par Login, hormis le `municipal-theme.css` partagé. Les routes de connexion et de changement forcé renvoient désormais une `description` à côté de `message` pour une connexion refusée (401) et un nouveau mot de passe refusé (400) ; `use-login-form.ts` l’affiche en seconde ligne de l’`ErrorAlert`.
 
 ## Pied de page partagé — MAIR-180
@@ -30,7 +32,7 @@ peut être résolue. La variable existante `DASHBOARD_FRONT_URL` doit être four
 
 ## Architecture et traitement des requêtes
 
-Application Next.js 16.4.2, React 19 et TypeScript utilisant l’App Router. Le navigateur appelle des routes de même origine ; le serveur Next.js appelle directement l’**API d’authentification** (`Auth_API`). Il n’y a pas de BFF entre les deux.
+Application Next.js 16.4.3, React 19 et TypeScript utilisant l’App Router. Le navigateur appelle des routes de même origine ; le serveur Next.js appelle directement l’**API d’authentification** (`Auth_API`). Il n’y a pas de BFF entre les deux.
 
 ```mermaid
 flowchart LR
@@ -175,7 +177,7 @@ Le refresh token reste dans un cookie `refreshToken` séparé, HttpOnly, SameSit
 
 Le proxy générique répond 400 pour un chemin invalide, 404 pour un chemin hors de sa liste blanche, 405 pour une méthode interdite et 502 quand l’API est injoignable ou dépasse le délai. Les réponses des sondes sont conservées.
 
-Toutes les réponses portent `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy` et `Cross-Origin-Resource-Policy`, `Cross-Origin-Embedder-Policy` et `Cross-Origin-Opener-Policy` (`next.config.ts`), et `X-Powered-By` est désactivé. [src/middleware.ts](../../src/middleware.ts) ajoute sur chaque page une `Content-Security-Policy` avec un nonce propre à chaque requête (la page de connexion est publique, il n'y a pas de garde d'authentification), que Next.js applique à ses scripts. Les pages sont donc rendues à la demande (`dynamic = "force-dynamic"` dans le layout). Les feuilles de style sont limitées à l'origine et au nonce ; seuls les attributs `style` rendus par les composants partagés passent par `style-src-attr 'unsafe-inline'`, et `next dev` autorise aussi `'unsafe-eval'`. Toute nouvelle ressource externe (image, police, API appelée depuis le navigateur) doit être ajoutée à la politique dans `src/lib/content-security-policy.ts`.
+Toutes les réponses portent `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy` et `Cross-Origin-Resource-Policy`, `Cross-Origin-Embedder-Policy` et `Cross-Origin-Opener-Policy` (`next.config.ts`), et `X-Powered-By` est désactivé. [src/middleware.ts](../../src/middleware.ts) ajoute sur chaque page une `Content-Security-Policy` avec un nonce propre à chaque requête (la page de connexion est publique, il n'y a pas de garde d'authentification), que Next.js applique à ses scripts. Les pages sont donc rendues à la demande (`dynamic = "force-dynamic"` dans le layout). Les feuilles de style sont limitées à l'origine et au nonce ; les attributs `style` sont refusés (`style-src-attr 'none'`, lib-components 3, MAIR-1307 : les composants partagés passent par des classes) et chaque violation est signalée à `POST /api/csp-report` (`report-to csp-endpoint` avec l’en-tête `Reporting-Endpoints`, `report-uri` pour les anciens navigateurs), qui journalise la directive, l’origine ou le mot-clé bloqué et le chemin de la page, rien d’autre ; et `next dev` autorise aussi `'unsafe-eval'`. Toute nouvelle ressource externe (image, police, API appelée depuis le navigateur) doit être ajoutée à la politique dans `src/lib/content-security-policy.ts`.
 
 ## Synchronisation et vérifications
 
