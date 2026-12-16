@@ -262,6 +262,13 @@ periods and subprocessors decided in `compliance/<org>/`). One image serves ever
 value is shown as "À compléter par la mairie", never invented. Every page of this front links to
 both (layout footer); the other fronts link to them through `LOGIN_FRONT_URL`.
 
+`/accessibilite` is the accessibility statement (art. 47 of law 2005-102, RGAA), public as well and
+read from the `accessibility` block of `LEGAL_CONFIG`: `status` (`full`, `partial` or `none`),
+`rate` (0 to 100), `date`, `contact` and `nonCompliant` (list of contents not yet accessible). An
+unknown or missing status is `none` ("non conforme"), the law's answer without an audit; the other
+missing values are shown as "À compléter par la mairie". The footer of every page shows
+« Accessibilité : <status> » (lib `Footer` `accessibility` prop) linking to it.
+
 ## Session handoff to the front
 
 The session cookies are host-only, so the front never reads Login's. After a sign-in (or a password reset that opens a session) the page navigates to `GET /api/auth/handoff?redirect=<front URL>` (`src/app/api/auth/handoff/route.ts`), accepted only from Login's own page (`Sec-Fetch-Site: same-origin`) and only towards a configured front (`resolveLoginRedirect`). The route trades Login's refresh token for a one-time code on the authentication API (`POST /api/v1/auth/session/handoff`, 60 s), drops Login's cookies and answers a `303` to the front's own `/api/auth/handoff?code=…&next=…`, which exchanges the code through its BFF and sets its own cookies. Without a session the agent goes to the front as is; an ended or renewed session (401/409) goes back to the sign-in with the same `redirect`; a limit answers 429, an unavailable API 503 (Login's session is kept for a retry).

@@ -264,6 +264,13 @@ mairies ; une valeur absente s'affiche « À compléter par la mairie », jamais
 de ce front renvoie vers les deux (pied de page du layout) ; les autres fronts y renvoient via
 `LOGIN_FRONT_URL`.
 
+`/accessibilite` est la déclaration d'accessibilité (article 47 de la loi 2005-102, RGAA), publique
+elle aussi et lue dans le bloc `accessibility` de `LEGAL_CONFIG` : `status` (`full`, `partial` ou
+`none`), `rate` (0 à 100), `date`, `contact` et `nonCompliant` (liste des contenus pas encore
+accessibles). Un statut absent ou inconnu vaut `none` (« non conforme »), ce que la loi impose sans
+audit ; les autres valeurs absentes s'affichent « À compléter par la mairie ». Le pied de page de
+chaque page affiche « Accessibilité : <statut> » (prop `accessibility` du `Footer` de la lib) et y mène.
+
 ## Passage de session vers le front
 
 Les cookies de session sont limités à l’hôte : le front ne lit jamais ceux de Login. Après une connexion (ou une réinitialisation du mot de passe qui ouvre une session), la page navigue vers `GET /api/auth/handoff?redirect=<URL du front>` (`src/app/api/auth/handoff/route.ts`), accepté seulement depuis la page de Login elle-même (`Sec-Fetch-Site: same-origin`) et seulement vers un front configuré (`resolveLoginRedirect`). La route échange le jeton de renouvellement de Login contre un code à usage unique auprès de l’API d’authentification (`POST /api/v1/auth/session/handoff`, 60 s), efface les cookies de Login et répond un `303` vers la route `/api/auth/handoff?code=…&next=…` du front, qui échange le code via son BFF et pose ses propres cookies. Sans session, l’agent part vers le front tel quel ; une session terminée ou renouvelée ailleurs (401/409) renvoie à la connexion avec le même `redirect` ; une limite répond 429, une API indisponible 503 (la session de Login est gardée pour réessayer).
