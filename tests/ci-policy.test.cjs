@@ -100,9 +100,11 @@ test('Docker and all frontend workflows use the same exact pinned Node LTS relea
   const nodeVersion = dockerfile.match(/^ARG NODE_VERSION=(\d+\.\d+\.\d+)$/m)?.[1];
   assert.equal(nodeVersion, '24.22.1');
   const bases = [...dockerfile.matchAll(/^FROM node:\$\{NODE_VERSION\}-bookworm-slim@sha256:([a-f0-9]{64}) AS ([\w-]+)$/gm)];
-  assert.deepEqual(bases.map(([, digest, stage]) => [digest, stage]), [
-    ['55fb5f5a527ea2c5c4a95f963e48ef90aa38c7b346054fdc8ee9957a2b55d205', 'dependencies'],
-    ['55fb5f5a527ea2c5c4a95f963e48ef90aa38c7b346054fdc8ee9957a2b55d205', 'runtime-base'],
+  // Both stages build on one Node image, pinned by digest (Renovate moves the digest of both).
+  const digest = bases[0]?.[1];
+  assert.deepEqual(bases.map(([, base, stage]) => [base, stage]), [
+    [digest, 'dependencies'],
+    [digest, 'runtime-base'],
   ]);
   assert.match(dockerfile, /^FROM dependencies AS builder$/m);
   assert.match(dockerfile, /^FROM runtime-base AS runner$/m);
