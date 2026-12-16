@@ -5,6 +5,7 @@ import { axe } from 'jest-axe';
 import { beforeEach, expect, it, vi } from 'vitest';
 import ForgotPassword from '@/components/ForgotPassword';
 import ResetPassword from '@/components/ResetPassword';
+import { flushAnnouncements } from "@tests/component/announcements";
 
 const token = '94a0c99b-e39c-4a8e-96e8-1c8caad20cab';
 let fetchMock;
@@ -24,6 +25,7 @@ it('submits a recovery request once and shows only neutral feedback', async () =
   expect(fetchMock.mock.calls[0][0]).toBe('/api/auth/forgot-password');
   expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ email: 'agent@example.test' });
   await act(async () => resolve(reply({ success: true, message: 'sensitive registration detail' })));
+  await flushAnnouncements();
   expect(screen.getByRole('status').textContent).toBe('Lien envoyé.Si un compte existe pour cette adresse, un lien de réinitialisation vient d’être envoyé.');
   expect(document.body.textContent).not.toContain('sensitive registration detail');
   expect(screen.getByRole('link', { name: 'Retour à la connexion' }).getAttribute('href')).toBe('/');
@@ -70,7 +72,7 @@ it('requires matching passwords and submits the token only in the JSON body once
   expect(screen.getByLabelText('Confirmer le mot de passe').disabled).toBe(true);
   expect(navigate).not.toHaveBeenCalled();
   await act(async () => resolve(reply({ success: true })));
-  await waitFor(() => expect(navigate).toHaveBeenCalledExactlyOnceWith('https://dashboard.example.test/'));
+  await waitFor(() => expect(navigate).toHaveBeenCalledExactlyOnceWith('/api/auth/handoff?redirect=https%3A%2F%2Fdashboard.example.test%2F'));
   expect(screen.getByLabelText('Nouveau mot de passe').value).toBe('');
 });
 it('reports expired/reused tokens and offers another link without navigation', async () => {
@@ -146,7 +148,7 @@ it('keeps a new token usable in StrictMode and ignores acceptance of the superse
   await act(async () => resolveOld(reply({ success: true })));
   expect(navigate).not.toHaveBeenCalled();
   submitPassword();
-  await waitFor(() => expect(navigate).toHaveBeenCalledExactlyOnceWith('https://dashboard.example.test/new'));
+  await waitFor(() => expect(navigate).toHaveBeenCalledExactlyOnceWith('/api/auth/handoff?redirect=https%3A%2F%2Fdashboard.example.test%2Fnew'));
 });
 
 it('keeps the destination in the return link and allows retry after a generic recovery refusal', async () => {
@@ -216,6 +218,7 @@ for (const [name, redirectUrl, signIn] of [
     fireEvent.submit(document.querySelector('form'));
     // Never the module itself: no session is open yet, the sign-in page runs the second step.
     await waitFor(() => expect(navigate).toHaveBeenCalledExactlyOnceWith(signIn));
+    await flushAnnouncements();
     expect((await screen.findByRole('status')).textContent).toBe('Mot de passe modifié.Vous pouvez vous connecter.');
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.getByLabelText('Nouveau mot de passe').value).toBe('');
@@ -233,7 +236,9 @@ it('recovers from reset throttling and confirms an accepted reset without a dest
   expect(document.body.textContent).not.toContain('sensitive upstream detail');
   expect(screen.getByRole('button', { name: 'Modifier le mot de passe' }).disabled).toBe(false);
   fireEvent.submit(document.querySelector('form'));
-  expect((await screen.findByRole('status')).textContent).toBe('Mot de passe modifié.Vous pouvez vous connecter.');
+  await screen.findByRole('status');
+  await flushAnnouncements();
+  expect(screen.getByRole('status').textContent).toBe('Mot de passe modifié.Vous pouvez vous connecter.');
   expect(navigate).not.toHaveBeenCalled();
   expect(screen.getByLabelText('Nouveau mot de passe').value).toBe('');
   expect(screen.getByRole('button', { name: 'Modifier le mot de passe' }).disabled).toBe(true);

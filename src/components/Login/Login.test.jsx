@@ -20,6 +20,32 @@ describe('Login', () => {
     vi.unstubAllGlobals();
   });
 
+  it('MAIR-1417 a first-connection password used recently shows its own message and keeps the agent on the screen with the input', async () => {
+    const answers = [
+      Response.json({ requiresPasswordChange: true }, { status: 200 }),
+      Response.json({ message: 'Ce mot de passe a déjà été utilisé, choisissez-en un nouveau.' }, { status: 409 }),
+    ];
+    const fetchMock = vi.fn(async () => answers.shift());
+    vi.stubGlobal('fetch', fetchMock);
+    const navigate = vi.fn();
+    render(<Login redirectUrl="https://projects.example.test/" navigate={navigate} passkeySlot={<span />} />);
+    fireEvent.change(screen.getByLabelText(/Email professionnel/), { target: { value: 'agent@saint-andre.fr' } });
+    fireEvent.change(screen.getByLabelText(/Mot de passe/), { target: { value: 'fixture-password-1' } });
+    fireEvent.submit(document.querySelector('form'));
+    await screen.findByRole('heading', { name: 'Nouveau mot de passe' });
+    fireEvent.change(screen.getByLabelText('Nouveau mot de passe', { exact: true }), { target: { value: 'camille-mairie-2026' } });
+    fireEvent.change(screen.getByLabelText('Confirmer le mot de passe'), { target: { value: 'camille-mairie-2026' } });
+    fireEvent.submit(document.querySelector('form'));
+    await waitFor(() => expect(screen.getAllByRole('alert').map((node) => node.textContent)).toEqual(['Ce mot de passe a déjà été utilisé, choisissez-en un nouveau.']));
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/auth/login', '/api/auth/force_change_password']);
+    // No restart of the sign-in: the screen, its input and the agent stay.
+    expect(screen.getByRole('heading', { name: 'Nouveau mot de passe' })).toBeTruthy();
+    expect(screen.getByLabelText('Nouveau mot de passe', { exact: true }).value).toBe('camille-mairie-2026');
+    expect(screen.getByLabelText('Confirmer le mot de passe').value).toBe('camille-mairie-2026');
+    expect(navigate).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
   it('MAIR-866 F1: forgot-password is a lib link that keeps the requested module, and no « ou » appears without a passkey', () => {
     const { container } = render(<Login redirectUrl="https://projects.example.test/?p=1" />);
     const link = screen.getByRole('link', { name: 'Mot de passe oublié ?' });
@@ -62,7 +88,7 @@ describe('Login', () => {
       expect(navigate).not.toHaveBeenCalled();
       fireEvent.change(screen.getByLabelText(/Code de vérification/), { target: { value: '492039' } });
       fireEvent.submit(document.querySelector('form'));
-      await waitFor(() => expect(navigate).toHaveBeenCalledWith('https://projects.example.test/'));
+      await waitFor(() => expect(navigate).toHaveBeenCalledWith('/api/auth/handoff?redirect=https%3A%2F%2Fprojects.example.test%2F'));
       expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/auth/login', '/api/auth/login/2fa', '/api/security-alert']);
       vi.unstubAllGlobals();
     });
@@ -120,7 +146,7 @@ describe('Login', () => {
       expect(navigate).not.toHaveBeenCalled();
       fireEvent.click(screen.getByLabelText('J’ai enregistré mes codes de secours en lieu sûr.'));
       fireEvent.submit(document.querySelector('form'));
-      await waitFor(() => expect(navigate).toHaveBeenCalledWith('https://projects.example.test/'), { timeout: 3000 });
+      await waitFor(() => expect(navigate).toHaveBeenCalledWith('/api/auth/handoff?redirect=https%3A%2F%2Fprojects.example.test%2F'), { timeout: 3000 });
       expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/auth/login', '/api/auth/2fa/setup', '/api/auth/2fa/confirm', '/api/security-alert']);
       vi.unstubAllGlobals();
     });
@@ -168,7 +194,7 @@ describe('MAIR-811 F5 journey: sign in with a passkey from the sign-in card', ()
     const navigate = vi.fn();
     render(<Login redirectUrl="https://projects.example.test/" navigate={navigate} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Se connecter avec une passkey' }));
-    await waitFor(() => expect(navigate).toHaveBeenCalledWith('https://projects.example.test/'));
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/api/auth/handoff?redirect=https%3A%2F%2Fprojects.example.test%2F'));
     const called = fetchMock.mock.calls.map(([url]) => url);
     // One challenge when the card loads (is the passkey available?) and a fresh single-use one for the click.
     // MAIR-773: then the pending security alert of the account (none here).
