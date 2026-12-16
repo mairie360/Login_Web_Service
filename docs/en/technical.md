@@ -213,6 +213,40 @@ The Dockerfile pins `NODE_VERSION=24.21.0` bookworm-slim by digest and builds Ne
 
 Before running Docker, check service variables, build secrets and networks in the repository files. Green CI validates its jobs; it does not prove business-service availability in a remote environment.
 
+### Comparison with the artifact (MAIR-1389, epic MAIR-1386)
+
+The `design_match` job of the CI (mairie360/CICD `actions/design-match`, informative until the gaps are fixed)
+compares the screens with the artifact « Login Mairie360 »; its summary lists, per frame, the share of differing
+pixels, the texts whose computed style differs (grouped by lib component) and the `--mairie-*` variables that
+differ. Everything it needs lives in `design-match/`:
+
+- `artifact/index.html`: the copy of the artifact (private on claude.ai, the CI cannot fetch it), recopied when the
+  artifact is validated.
+- `artifact/maquette/frames.js`: the frames of the sign-in journey (`connexion/<view>/<state>/clair`). The artifact
+  has no frame mode yet: this file is written here, the engine injects it with its reference driver into the page
+  (plan `inject: true`), and it moves into the artifact (with `maquette/driver.js` and `maquette.html`) at its next
+  validation.
+- `design-match.json`: the plan, frame → route, scenario of the simulated API and steps; `skip` says why a frame is
+  not compared (the browser's WebAuthn window, the alert after a completed sign-in, the accessibility statement).
+- `mock-auth-api.mjs` + `dataset.mjs` + `contract-sample.mjs`: the simulated authentication API (this front has no
+  BFF). Per scenario (`default`, `refused`, `unavailable`, `first-connection`, `two-factor`, `setup-required`) it
+  answers the sign-in as the API does, and the smallest contract answer elsewhere.
+  `tests/design-match-dataset.test.cjs` validates the answers against `contracts/openapi.json`.
+- `start.mjs`: the simulated API on 4011 and the standalone server of the build on 5000.
+
+Locally: `npm run build`, `node design-match/start.mjs`, then from a mairie360/CICD checkout
+`node actions/design-match/run.mjs --plan <front>/design-match/design-match.json --out /tmp/design-match`.
+
+First measure (2026-12-15, lib-components 2.15.1, 11 frames compared, 3 skipped): the root of the page was 17 px
+(the lib's `html:has(body.mairie-ui)` rule outweighed the 16 px of MAIR-1261; `globals.css` now repeats that
+selector). What remains comes from the lib's components and is listed in MAIR-1389: page title weight 750 / -0.4 px
+(artifact 700 / -0.2 px), button and link weight 600 (550), footer 14 px / 500 (12 px / 400), field labels and the
+required mark 16 px / 400 (14 px / 500), « Mot de passe oublié ? » 14 px (16 px), passkey button colour.
+
+Rules of the sheets, kept by `tests/styles-guard.test.cjs`: no `font-family`, no `font-size` in pixels, no rule on a
+bare element (html, body, a heading, a control) outside `globals.css`'s base. `e2e/login.spec.ts` checks the 16 px
+root, the lib font and the field height on the sign-in, forgotten and reset password screens.
+
 ### End-to-end journeys (MAIR-603)
 
 `./e2e_test.sh` starts `docker-compose-e2e.yml` (the performance stack with a Playwright runner in

@@ -3,8 +3,12 @@
 
 @source "../../node_modules/@mairie360/lib-components/dist/";
 
-/* MAIR-1261: the artifacts keep the browser root size (16 px); 17 px made every rem-based block 6 % larger. */
-html {
+/* MAIR-1261: the artifacts keep the browser root size (16 px); 17 px made every rem-based block 6 % larger.
+   MAIR-1389: lib-components up to 2.15 sets 17 px on `html:has(body.mairie-ui)`, which outweighed the plain `html`
+   rule (the version comparison measured 17 px); the same selector later in the cascade wins until the lib without
+   that rule (MAIR-1387) is adopted. */
+html,
+html:has(body.mairie-ui) {
   font-size: 16px;
 }
 
@@ -23,10 +27,6 @@ body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-geist-sans), system-ui, sans-serif;
-}
-
-input, textarea {
-  color: var(--foreground);
 }
 
 /* MAIR-1102: the lib paints every `main` with the page background (body.mairie-ui main); on the public pages

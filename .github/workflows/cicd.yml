@@ -59,6 +59,9 @@ jobs:
       cicd_version: "2a20afbe788765dd0cbe56dd46cf33f81ba74f53" # v6.1.5
       # Integration, ZAP and k6 gates on every push to main.
       main_gates: true
+      # MAIR-1389: the front against the artifact « Login Mairie360 » (design-match/), informative until its gaps are fixed.
+      design_match_plan: design-match/design-match.json
+      design_match_mode: informative
     secrets:
       CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
       N8N_WEBHOOK_SECRET: ${{ secrets.N8N_WEBHOOK_SECRET }}
