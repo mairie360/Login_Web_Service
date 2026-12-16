@@ -23,6 +23,19 @@ export async function refusalReason(response: Response): Promise<RefusalReason |
   }
 }
 
+/**
+ * MAIR-1417: `409 text/plain` `password_reused: …` of `force_change_password` and `reset_password`, a new password
+ * equal to the current one or to one of the last five. The one-time token is not spent: the agent tries another.
+ */
+export async function isPasswordReused(response: Response): Promise<boolean> {
+  if (response.status !== 409) return false;
+  try {
+    return (await response.text()).trim().startsWith("password_reused");
+  } catch {
+    return false;
+  }
+}
+
 /** 429 of the API: the French message and the `Retry-After` delay the field waits for. */
 export function tooManyAttempts(response: Response) {
   const retryAfter = Number.parseInt(response.headers.get("retry-after") ?? "", 10);

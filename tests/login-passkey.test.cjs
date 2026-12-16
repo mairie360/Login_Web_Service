@@ -153,17 +153,8 @@ test('MAIR-811 passkey: other API failures are French messages, an unreachable A
   assert.equal((await passkey(answerRequest({ id: 'ceremony-1', credential: CREDENTIAL }))).status, 502);
 });
 
-test('MAIR-811 passkey: no API configured, or no shared cookie domain in production, is a 503 without a request', async () => {
+test('MAIR-811 passkey: no API configured is a 503 without a request', async () => {
   global.fetch = async () => { throw new Error('the API must not be called'); };
-  const production = process.env.NODE_ENV;
-  process.env.NODE_ENV = 'production';
-  try {
-    const noDomain = await passkey(answerRequest({ id: 'ceremony-1', credential: CREDENTIAL }));
-    assert.equal(noDomain.status, 503);
-    assert.equal((await noDomain.json()).message, 'La session partagée n’est pas configurée.');
-  } finally {
-    if (production === undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV = production;
-  }
   delete process.env.AUTH_API_URL;
   const unconfigured = await passkey(answerRequest({ id: 'ceremony-1', credential: CREDENTIAL }));
   assert.equal(unconfigured.status, 503);

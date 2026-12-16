@@ -12,7 +12,16 @@ const FIRST_SIGN_IN = 'membre-lecteur@mairie360.fr';
 // Front the agent asked for: not part of the stack, the browser request is answered here.
 const DESTINATION = process.env.E2E_DASHBOARD_URL ?? 'http://dashboard.e2e.invalid/';
 
+// The seed accepts passkeys (e2e/seed/init-e2e.sql), so a password sign-in proposes one: these journeys
+// decline it on their browser, as « Ne plus me le proposer sur cet appareil » does.
 test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    try {
+      window.localStorage.setItem('mairie360.passkey-offer.dismissed', '1');
+    } catch {
+      // about:blank and opaque origins have no storage.
+    }
+  });
   await page.route(`${DESTINATION}**`, (route) =>
     route.fulfill({ status: 200, contentType: 'text/html', body: '<h1>Tableau de bord</h1>' }));
   await page.goto(`/?redirect=${encodeURIComponent(DESTINATION)}`);
@@ -23,26 +32,33 @@ async function signIn(page: import('@playwright/test').Page, email: string, pass
   await page.getByLabel('Email professionnel').fill(email);
   await page.getByLabel('Mot de passe', { exact: true }).fill(password);
   const response = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/auth/login');
-  await page.getByRole('button', { name: 'Se connecter' }).click();
+  // Exact: « Se connecter avec une passkey » sits under the main action.
+  await page.getByRole('button', { name: 'Se connecter', exact: true }).click();
   return response;
 }
 
-test('a returning agent signs in and is sent to the requested front', async ({ page, baseURL }) => {
+test('MAIR-1287 a returning agent signs in and the session is handed over to the requested front', async ({ page }) => {
+  const handedOver = page.waitForRequest((r) => r.url().startsWith(new URL(DESTINATION).origin));
   const response = await signIn(page, RETURNING_AGENT, PASSWORD);
   expect(response.status()).toBe(200);
-  // The shared session cookie the other fronts read, out of reach of scripts. Browser responses
-  // only expose Set-Cookie through headerValue / allHeaders.
+  // Login's own session cookie, host-only and out of reach of scripts. Browser responses only expose
+  // Set-Cookie through headerValue / allHeaders.
   const setCookie = (await response.headerValue('set-cookie')) ?? '';
-  expect(setCookie).toMatch(/accessToken=[^;]+/);
+  expect(setCookie).toMatch(/__Host-accessToken=[^;]+/);
   expect(setCookie).toMatch(/HttpOnly/i);
-  // ...and the browser actually keeps it for the fronts' origin (COOKIE_DOMAIN matches it).
-  const stored = (await page.context().cookies()).find((cookie) => cookie.name === 'accessToken');
-  expect(stored?.httpOnly).toBe(true);
-  // Compared with the Login origin, not page.url(): the page may already be on the destination front.
-  expect(stored?.domain.replace(/^\./, '')).toBe(new URL(baseURL!).hostname);
+  expect(setCookie).not.toMatch(/__Host-accessToken=[^\n]*Domain=/i);
 
-  await page.waitForURL(DESTINATION);
+  // The front receives a one-time code on its own handoff route, never a token.
+  const arrival = new URL((await handedOver).url());
+  expect(arrival.pathname).toBe('/api/auth/handoff');
+  expect(arrival.searchParams.get('code')).toMatch(/^[A-Za-z0-9_-]{43}$/);
+  expect(arrival.searchParams.get('next')).toBe(new URL(DESTINATION).pathname);
   await expect(page.getByRole('heading', { name: 'Tableau de bord' })).toBeVisible();
+  // Once handed over, the session no longer belongs to Login. Every cookie of the context, whatever its
+  // path: the URL form of cookies() leaves out the refresh cookie, which lives under /api.
+  const kept = (await page.context().cookies()).map((cookie) => cookie.name);
+  expect(kept).not.toContain('__Host-accessToken');
+  expect(kept).not.toContain('__Secure-refreshToken');
 });
 
 test('a first sign-in asks for a new password before opening a session', async ({ page }) => {
@@ -81,8 +97,8 @@ test('MAIR-1267 Login opens the session without a BFF and no longer renews nor e
   expect(response.status()).toBe(200);
   const cookies = (await response.headersArray()).filter((header) => header.name.toLowerCase() === 'set-cookie').map((header) => header.value);
   const cookie = (name: string) => new RegExp(`^${name}=([^;]+)`).exec(cookies.find((value) => value.startsWith(`${name}=`)) ?? '')?.[1];
-  const access = cookie('accessToken');
-  const refresh = cookie('refreshToken');
+  const access = cookie('__Host-accessToken');
+  const refresh = cookie('__Secure-refreshToken');
   expect(access).toBeTruthy();
   expect(refresh).toBeTruthy();
   // The tokens never reach the page: the sign-in answer only says it succeeded.
@@ -90,7 +106,7 @@ test('MAIR-1267 Login opens the session without a BFF and no longer renews nor e
 
   const owner = { Origin: new URL(baseURL!).origin, 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json' };
   for (const path of ['/api/auth/refresh', '/api/auth/logout']) {
-    const answer = await request.post(path, { headers: { ...owner, Cookie: `accessToken=${access}; refreshToken=${refresh}` }, data: {}, maxRedirects: 0 });
+    const answer = await request.post(path, { headers: { ...owner, Cookie: `__Host-accessToken=${access}; __Secure-refreshToken=${refresh}` }, data: {}, maxRedirects: 0 });
     expect(answer.status(), path).toBe(404);
     expect(answer.headers()['set-cookie'] ?? '', path).not.toMatch(/(?:accessToken|refreshToken)=/);
   }
@@ -102,11 +118,11 @@ test('MAIR-1238 the relay serves the probes only, even with a session', async ({
   const response = await signIn(page, RETURNING_AGENT, PASSWORD);
   expect(response.status()).toBe(200);
   // The token Login issued, sent explicitly: the check does not depend on the browser cookie jar.
-  const token = /accessToken=([^;]+)/.exec((await response.headerValue('set-cookie')) ?? '')?.[1];
+  const token = /__Host-accessToken=([^;]+)/.exec((await response.headerValue('set-cookie')) ?? '')?.[1];
   expect(token).toBeTruthy();
 
   for (const route of ['/me', '/session/me', '/admin/roles', '/admin/users', '/auth/login', '/api/v1/auth/jwks', '/api/v1/sessions/refresh']) {
-    const withSession = await request.get(route, { headers: { Cookie: `accessToken=${token}`, Accept: 'application/json' }, maxRedirects: 0 });
+    const withSession = await request.get(route, { headers: { Cookie: `__Host-accessToken=${token}`, Accept: 'application/json' }, maxRedirects: 0 });
     expect(withSession.status(), route).toBe(404);
     const anonymous = await request.get(route, { headers: { Accept: 'application/json' }, maxRedirects: 0 });
     expect(anonymous.status(), route).toBe(404);

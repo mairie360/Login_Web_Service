@@ -6,7 +6,7 @@ import type { Metadata } from "next";
 import { Geist } from "next/font/google";
 import "./globals.css";
 import { Footer, PublicBackdrop } from "@mairie360/lib-components/shell";
-import { LEGAL_NOTICE_PATH, PRIVACY_POLICY_PATH, readLegalConfig } from "../lib/legal-config";
+import { ACCESSIBILITY_STATEMENT_PATH, LEGAL_NOTICE_PATH, PRIVACY_POLICY_PATH, readLegalConfig } from "../lib/legal-config";
 import { brandLine } from "../lib/brand-line";
 import { InstanceBrandProvider } from "../lib/instance-brand";
 
@@ -37,7 +37,8 @@ export default async function RootLayout({
   const appearance = parseAppearanceCookie(cookieStore.get(APPEARANCE_COOKIE)?.value);
   const timeZone = instanceTimeZone(process.env.INSTANCE_TIMEZONE);
   // MAIR-1102: the commune named in the card comes from the instance configuration (LEGAL_CONFIG), never the code.
-  const brand = brandLine(readLegalConfig().mairie.name);
+  const legal = readLegalConfig();
+  const brand = brandLine(legal.mairie.name);
   return (
     <html lang="fr" data-theme="light" data-density={appearance?.density ?? "normal"}>
       {/* MAIR-1261 (artifact): the page is a full-height column, so the footer stays visible at the bottom of the screen. */}
@@ -50,9 +51,10 @@ export default async function RootLayout({
             <InstanceBrandProvider line={brand}>{children}</InstanceBrandProvider>
           </InstanceProvider>
         </main>
-        {/* Every page links to the legal notice and the privacy policy (MAIR-292). */}
+        {/* Every page links to the legal notice, the accessibility statement (with its status) and the privacy policy. */}
         <Footer variant="horizontal" version={process.env.APP_VERSION?.trim() || undefined}
-          legalLinks={{ legalNotice: LEGAL_NOTICE_PATH, privacyPolicy: PRIVACY_POLICY_PATH }} className="relative z-[1]" />
+          legalLinks={{ legalNotice: LEGAL_NOTICE_PATH, privacyPolicy: PRIVACY_POLICY_PATH }}
+          accessibility={{ status: legal.accessibility.status, statement: ACCESSIBILITY_STATEMENT_PATH }} className="relative z-[1]" />
       </body>
     </html>
   );

@@ -61,7 +61,13 @@ for (const theme of ['light', 'dark']) {
     const probe = document.createElement('span');
     document.body.append(probe);
     const resolved = name => { probe.style.color = token(name); return computed(probe).color; };
-    const field = computed(document.getElementById('email'));
+    // lib 3.0 (MAIR-1307, no inline style): the text colour and the background belong to the control box; the
+    // input inside is transparent and inherits the colour (Tailwind preflight), which JSDOM does not resolve.
+    const input = document.getElementById('email');
+    const fieldBox = input.closest('[class~="bg-[var(--mairie-control-background)]"]');
+    assert.ok(fieldBox, 'the e-mail input sits in the control box of the shared field');
+    assert.ok(![...input.classList].some(name => /^text-\[var\(/.test(name)), 'the input keeps the colour of its box');
+    const field = computed(fieldBox);
     // MAIR-1261: an empty submission now shows the mock-up's field messages (one per field), on the card's surface.
     const errorNode = document.querySelector('#email-error[role="alert"]');
     assert.ok(errorNode, 'the e-mail field explains what is missing');
