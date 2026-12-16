@@ -4,11 +4,14 @@ import { check, sleep, group } from 'k6';
 // ---------------------------------------------------------------------------
 // k6 load test of the Login front (Login_Web_Service).
 // Two scenarios run side by side against the routes the Next.js server really serves:
-//   * `reads`: the sign-in page, then the probes /health and /ready relayed by the same-origin
-//     proxy to the authentication API, with the accessToken cookie a browser would hold;
+//   * `reads`: the pages, then the probes /health and /ready relayed by the same-origin proxy to the
+//     authentication API, with the accessToken cookie a browser would hold;
 //   * `writes`: the browser sign-in flow, POST /api/auth/login (authentication API: argon2id
 //     verification, session creation), so the write path is measured and a 401/412/redirect
 //     fails the run. Login no longer ends sessions: the single front does it through its BFF.
+// MAIR-1406: the requests belong to the modules of test-modules.json (`k6` key). K6_MODULE (set by
+// performance_test.sh, one fresh stack per module) runs only that module's requests, scenarios and
+// thresholds; unset (or `all`), every module in one run, as before.
 // ---------------------------------------------------------------------------
 
 const BASE_URL = __ENV.BASE_URL || 'http://localhost:5000';
@@ -25,21 +28,50 @@ const STAGES = [
   { duration: '10s', target: 0 }, // ramp down
 ];
 
-export const options = {
-  scenarios: {
-    reads: { executor: 'ramping-vus', startVUs: 0, stages: STAGES, exec: 'reads', gracefulRampDown: '5s' },
-    // Few VUs on purpose: every iteration hashes a password on the API and opens a session.
-    writes: { executor: 'constant-vus', vus: 3, duration: '1m40s', exec: 'writes' },
-  },
-  thresholds: {
+// p(95) budget of each `endpoint` tag; only the endpoints of the selected modules get a threshold, so a
+// module never carries the threshold of a request it does not send.
+const ENDPOINT_THRESHOLDS = {
+  page: ['p(95)<800'], // Next.js page render
+  health: ['p(95)<150'], // same-origin proxy -> API /health
+  ready: ['p(95)<500'], // proxy + API readiness (Postgres and Redis round trips)
+  login: ['p(95)<1500'], // argon2id verification + session creation
+};
+
+/** The k6 part of the modules K6_MODULE selects (every module with a `k6` key when unset or `all`). */
+function selectModules(file, name) {
+  const modules = Object.entries(file.modules).filter(([, spec]) => spec.k6);
+  const wanted = String(name || '').trim();
+  if (!wanted || wanted === 'all') return modules;
+  const selected = modules.filter(([module]) => module === wanted);
+  if (!selected.length) throw new Error(`K6_MODULE=${wanted} is not a k6 module of test-modules.json`);
+  return selected;
+}
+
+/** Scenarios, thresholds and requests of the selected modules. */
+function buildPlan(modules) {
+  const reads = modules.flatMap(([, spec]) => spec.k6.reads || []);
+  const writes = modules.some(([, spec]) => spec.k6.writes);
+  const scenarios = {};
+  if (reads.length) scenarios.reads = { executor: 'ramping-vus', startVUs: 0, stages: STAGES, exec: 'reads', gracefulRampDown: '5s' };
+  // Few VUs on purpose: every iteration hashes a password on the API and opens a session.
+  if (writes) scenarios.writes = { executor: 'constant-vus', vus: 3, duration: '1m40s', exec: 'writes' };
+  const thresholds = {
     http_req_failed: ['rate<0.01'], // < 1% of HTTP errors
     checks: ['rate>0.99'], // a redirect (307) is not an HTTP error: the checks catch it
-    'http_req_duration{endpoint:page}': ['p(95)<800'], // Next.js page render
-    'http_req_duration{endpoint:health}': ['p(95)<150'], // same-origin proxy -> API /health
-    'http_req_duration{endpoint:ready}': ['p(95)<500'], // proxy + API readiness (Postgres and Redis round trips)
-    'http_req_duration{endpoint:login}': ['p(95)<1500'], // argon2id verification + session creation
-  },
-};
+  };
+  const endpoints = new Set(reads.map((read) => read.endpoint));
+  if (writes) endpoints.add('login');
+  for (const endpoint of endpoints) {
+    if (!ENDPOINT_THRESHOLDS[endpoint]) throw new Error(`no threshold for the endpoint tag ${endpoint}`);
+    thresholds[`http_req_duration{endpoint:${endpoint}}`] = ENDPOINT_THRESHOLDS[endpoint];
+  }
+  return { modules: modules.map(([module]) => module), reads, scenarios, thresholds };
+}
+
+const PLAN = buildPlan(selectModules(JSON.parse(open(__ENV.TEST_MODULES_FILE || '/test-modules.json')), __ENV.K6_MODULE));
+console.log(`k6 modules: ${PLAN.modules.join(', ')}`);
+
+export const options = { scenarios: PLAN.scenarios, thresholds: PLAN.thresholds };
 
 function sessionToken() {
   if (!ACCESS_TOKEN) throw new Error('ACCESS_TOKEN is not set: run ./performance_test.sh, which signs it.');
@@ -62,27 +94,14 @@ export function reads(data) {
   const cookie = { Cookie: `accessToken=${data.token}` };
   // redirects: 0 : a redirect (e.g. to the Login page when the cookie is refused)
   // must fail the check instead of being followed outside the stack.
-  const pageParams = { headers: cookie, redirects: 0, tags: { endpoint: 'page' } };
-
-  group('pages', () => {
-    const home = http.get(`${BASE_URL}/`, pageParams);
-    check(home, { 'page / 200': (r) => r.status === 200 });
-    const forgot = http.get(`${BASE_URL}/forgot-password`, pageParams);
-    check(forgot, { 'page /forgot-password 200': (r) => r.status === 200 && r.body.includes('Email professionnel') });
-    // A disposable, invalid token exercises the landing/error state without sending email or changing passwords.
-    const reset = http.get(`${BASE_URL}/reset-password?token=invalid-load-test-token`, pageParams);
-    check(reset, { 'page /reset-password 200': (r) => r.status === 200 && r.body.includes('Demander un nouveau lien') });
-  });
-
-  group('health', () => {
-    const res = http.get(`${BASE_URL}/health`, { headers: cookie, redirects: 0, tags: { endpoint: 'health' } });
-    check(res, { 'health 200': (r) => r.status === 200 });
-  });
-
-  group('readiness', () => {
-    const ready = http.get(`${BASE_URL}/ready`, { headers: cookie, redirects: 0, tags: { endpoint: 'ready' } });
-    check(ready, { '/ready 200': (r) => r.status === 200 });
-  });
+  // The reset page is read with a disposable, invalid token (test-modules.json): it exercises the landing/error
+  // state without sending email or changing passwords.
+  for (const read of PLAN.reads) {
+    group(read.group, () => {
+      const res = http.get(`${BASE_URL}${read.path}`, { headers: cookie, redirects: 0, tags: { endpoint: read.endpoint } });
+      check(res, { [read.check]: (r) => r.status === 200 && (!read.contains || r.body.includes(read.contains)) });
+    });
+  }
 
   sleep(1);
 }

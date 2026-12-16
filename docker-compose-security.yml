@@ -194,7 +194,12 @@ services:
         condition: service_healthy
     volumes:
       - ./.zap/rules.tsv:/zap/wrk/rules.tsv:ro
-      - ./.zap/recovery-hooks.py:/zap/wrk/recovery-hooks.py:ro
+      - ./.zap/module-hooks.py:/zap/wrk/module-hooks.py:ro
+      # MAIR-1406: the modules (pages and routes of each ZAP pass), read by module-hooks.py.
+      - ./test-modules.json:/zap/wrk/test-modules.json:ro
+    environment:
+      # Module of this pass (security_test.sh sets it, one fresh stack per module); empty: one pass over every module.
+      ZAP_MODULE: ${ZAP_MODULE:-}
     # zap-baseline.py: spider + passive scan (fit for a web UI, where the BFFs replay
     #   their OpenAPI with zap-api-scan.py).
     # -j: the AJAX spider renders the page in a headless browser and follows the fetch()
@@ -207,7 +212,7 @@ services:
     #   le proxy same-origin le convertit en Authorization: Bearer vers le BFF.
     command:
       - zap-baseline.py
-      - --hook=/zap/wrk/recovery-hooks.py
+      - --hook=/zap/wrk/module-hooks.py
       - -t
       - http://login-front:5000/
       - -m
