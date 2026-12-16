@@ -9,6 +9,7 @@ const { requireTs } = require('./support/load-ts.cjs');
 const config = requireTs('src/lib/legal-config.ts');
 const { default: LegalNoticePage } = requireTs('src/app/mentions-legales/page.tsx');
 const { default: PrivacyPolicyPage } = requireTs('src/app/confidentialite/page.tsx');
+const { default: AccessibilityStatementPage } = requireTs('src/app/accessibilite/page.tsx');
 const { loadRootLayout } = require('./support/root-layout.cjs');
 const { default: RootLayout } = loadRootLayout(() => requireTs('src/app/layout.tsx'));
 
@@ -81,4 +82,51 @@ test('every page links to both legal pages through the lib Footer', async () => 
   assert.match(html, /<footer\b[^>]*role="contentinfo"/);
   assert.match(html, /<a href="\/mentions-legales"[^>]*>Mentions légales<\/a>/);
   assert.match(html, /<a href="\/confidentialite"[^>]*>Politique de confidentialité<\/a>/);
+});
+
+const ACCESSIBILITY = {
+  status: 'partial',
+  rate: 78,
+  date: '7 décembre 2026',
+  contact: 'accessibilite@testville.fr',
+  nonCompliant: ['Certains graphiques du tableau de bord n’ont pas d’alternative textuelle complète.'],
+};
+
+test('mair-1318: the accessibility block is read, an unknown status or rate never claims more', () => {
+  const legal = config.readLegalConfig(JSON.stringify({ ...LEGAL, accessibility: ACCESSIBILITY }));
+  assert.deepEqual(legal.accessibility, ACCESSIBILITY);
+  const bad = config.readLegalConfig(JSON.stringify({ accessibility: { status: 'total', rate: 140, nonCompliant: ['', 3, ' PDF '] } }));
+  assert.equal(bad.accessibility.status, 'none');
+  assert.equal(bad.accessibility.rate, null);
+  assert.deepEqual(bad.accessibility.nonCompliant, ['PDF']);
+  assert.equal(config.readLegalConfig(undefined).accessibility.status, 'none');
+});
+
+test('mair-1318: the statement shows the status, rate, date, contact, contents and remedies', () => {
+  process.env.LEGAL_CONFIG = JSON.stringify({ ...LEGAL, accessibility: ACCESSIBILITY });
+  const html = render(AccessibilityStatementPage);
+  for (const text of ['Déclaration d’accessibilité', 'article 47 de la loi', 'Mairie de Testville', '<strong>partiellement conforme</strong>', '78 % des critères', 'Contenus non accessibles', 'graphiques du tableau de bord', '7 décembre 2026', 'href="mailto:accessibilite@testville.fr"', 'Défenseur des droits', 'href="/"']) {
+    assert.ok(html.includes(text), text);
+  }
+  assert.doesNotMatch(html, /À compléter/);
+});
+
+test('mair-1318: a fully compliant instance lists no inaccessible contents', () => {
+  process.env.LEGAL_CONFIG = JSON.stringify({ accessibility: { ...ACCESSIBILITY, status: 'full', rate: 100 } });
+  const html = render(AccessibilityStatementPage);
+  assert.match(html, /<strong>totalement conforme<\/strong>/);
+  assert.doesNotMatch(html, /Contenus non accessibles/);
+});
+
+test('mair-1318: without configuration the statement says « non conforme » and asks the mairie to complete', () => {
+  const html = render(AccessibilityStatementPage);
+  assert.match(html, /<strong>non conforme<\/strong>/);
+  assert.match(html, /Taux de conformité : À compléter par la mairie/);
+  assert.doesNotMatch(html, /mailto:/);
+});
+
+test('mair-1318: every page shows the accessibility status in the footer, linking to the statement', async () => {
+  process.env.LEGAL_CONFIG = JSON.stringify({ ...LEGAL, accessibility: ACCESSIBILITY });
+  const html = renderToStaticMarkup(await RootLayout({ children: React.createElement('p', null, 'Page') }));
+  assert.match(html, /<a href="\/mentions-legales"[^>]*>Mentions légales<\/a>.*<a href="\/accessibilite"[^>]*>Accessibilité : partiellement conforme<\/a>.*<a href="\/confidentialite"/s);
 });

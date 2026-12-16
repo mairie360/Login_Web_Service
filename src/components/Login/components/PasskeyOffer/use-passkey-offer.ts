@@ -19,13 +19,19 @@ const UNREACHABLE = "Impossible de joindre le service de connexion.";
 
 function failure(status: number, body: { message?: string; reason?: string }): PasskeyOfferAlert {
   if (body.reason === "refused") return { title: "La passkey n’a pas pu être vérifiée.", description: "Recommencez la création de la passkey." };
+  if (body.reason === "proof") return { title: "Le mot de passe n’a pas pu être vérifié.", description: "Vous pourrez créer une passkey dans Paramètres, rubrique Sécurité." };
   if (body.reason === "session") return { title: "Votre session a expiré.", description: "Vous pourrez créer une passkey dans Paramètres, rubrique Sécurité." };
   return { title: body.message ?? (status >= 500 ? "Le service de connexion est indisponible. Veuillez réessayer." : CREATION_FAILED) };
 }
 
 /** Challenge, browser ceremony, then registration under the provisional name. `null` when the agent closed the window. */
-async function createPasskey(mediation?: CredentialMediationRequirement, signal?: AbortSignal) {
-  const optionsResponse = await fetch("/api/passkeys/options", { method: "POST", headers: { Accept: "application/json" } });
+async function createPasskey(currentPassword: string, mediation?: CredentialMediationRequirement, signal?: AbortSignal) {
+  // A session alone starts no registration: the password the agent signed in with is the proof.
+  const optionsResponse = await fetch("/api/passkeys/options", {
+    method: "POST",
+    headers: { Accept: "application/json", "Content-Type": "application/json" },
+    body: JSON.stringify({ currentPassword }),
+  });
   const started = (await optionsResponse.json().catch(() => ({}))) as OptionsResponse;
   if (!optionsResponse.ok || !started.options) return { alert: failure(optionsResponse.status, started) };
   const credential = (await navigator.credentials.create({
@@ -61,7 +67,7 @@ async function renamePasskey(id: number, label: string) {
  * after a saved password) does it first; otherwise, or when it declines, the agent chooses « Créer une passkey », « Plus tard »
  * or « Ne plus me le proposer sur cet appareil ». A created passkey is then named (the manager the API recognised, editable).
  */
-export function usePasskeyOffer(onDone: () => void) {
+export function usePasskeyOffer(onDone: () => void, currentPassword: string) {
   const [stage, setStage] = useState<PasskeyOfferStage>("automatic");
   const [alert, setAlert] = useState<PasskeyOfferAlert | null>(null);
   const [isCreating, setIsCreating] = useState(false);
@@ -85,7 +91,7 @@ export function usePasskeyOffer(onDone: () => void) {
         return;
       }
       try {
-        const created = await createPasskey("conditional", controller.signal);
+        const created = await createPasskey(currentPassword, "conditional", controller.signal);
         if (!active) return;
         if (created && "stored" in created && created.stored) {
           // Named after its manager when the API recognised it; the provisional name stays otherwise.
@@ -106,7 +112,7 @@ export function usePasskeyOffer(onDone: () => void) {
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, []);
+  }, [currentPassword]);
 
   const create = async () => {
     if (pending.current) return;
@@ -114,7 +120,7 @@ export function usePasskeyOffer(onDone: () => void) {
     setAlert(null);
     setIsCreating(true);
     try {
-      const created = await createPasskey();
+      const created = await createPasskey(currentPassword);
       // The browser window was closed: back to the offer, with no error.
       if (!created) return;
       if ("alert" in created && created.alert) {
