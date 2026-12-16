@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PasskeyOffer } from './PasskeyOffer';
 import { OFFER_DISMISSED_STORAGE_ENTRY, PROVISIONAL_LABEL, isPasskeyOfferDismissed, shouldOfferPasskey } from '.';
+import { flushAnnouncements } from "@tests/component/announcements";
 
 const CREATION = { options: { publicKey: { challenge: 'q1w2', rp: { id: 'mairie360-eip.fr', name: 'Mairie 360' }, user: { id: 'dXNlcg', name: 'agent', displayName: 'Agent' } } } };
 const reply = (status, body = {}) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -92,6 +93,7 @@ describe('MAIR-811 F8 passkey offer after a password sign-in', () => {
     expect(bodyOf('/api/passkeys/options')).toEqual({ currentPassword: 'Signed-in-password-1' });
     expect(bodyOf('/api/passkeys').label).toBe(PROVISIONAL_LABEL);
     expect(bodyOf('/api/passkeys').credential.rawId).toBe('AQI');
+    await flushAnnouncements();
     expect(screen.getByText('Elle est enregistrée dans Gestionnaire de mots de passe Google. Utilisez-la à votre prochaine connexion.')).toBeTruthy();
     const field = screen.getByLabelText(/Nom de la passkey/);
     expect(field.value).toBe('Gestionnaire de mots de passe Google');
