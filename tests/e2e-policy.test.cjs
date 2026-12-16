@@ -38,7 +38,10 @@ test('docker-compose-e2e.yml runs the journeys with the browser image of the pin
   const compose = yaml.load(read('docker-compose-e2e.yml'));
   const pinned = readJson('e2e/package.json').devDependencies['@playwright/test'];
   const runner = compose.services.playwright;
-  assert.equal(runner.image, `mcr.microsoft.com/playwright:v${pinned}-noble`);
+  // Same version as the test runner, pinned by digest (the tag alone can move).
+  const image = /^mcr\.microsoft\.com\/playwright:v(\d+\.\d+\.\d+)-noble@sha256:[a-f0-9]{64}$/.exec(runner.image);
+  assert.ok(image, `the Playwright image is pinned by tag and digest: ${runner.image}`);
+  assert.equal(image[1], pinned);
   // The browser reaches the front as localhost (a secure context) from the front's own network.
   assert.equal(runner.environment.E2E_BASE_URL, 'http://localhost:5000');
   assert.equal(runner.network_mode, 'service:login-front');

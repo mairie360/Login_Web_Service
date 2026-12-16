@@ -19,7 +19,7 @@ test('MAIR-436: development.Dockerfile uses the production Node LTS pinned by di
 
 test('MAIR-436: development.Dockerfile installs with a required ephemeral secret, never a stored token', () => {
   const dockerfile = read('development.Dockerfile');
-  assert.match(dockerfile, /^# syntax=docker\/dockerfile:1$/m);
+  assert.match(dockerfile, /^# syntax=docker\/dockerfile:1@sha256:[a-f0-9]{64}$/m); // frontend pinned by digest
   assert.doesNotMatch(dockerfile, /^(?:ARG|ENV)\s+NODE_AUTH_TOKEN\b/m);
   assert.doesNotMatch(dockerfile, /npm config set|_authToken|\/run\/secrets|\bnpm install\b/);
   assert.match(dockerfile, /RUN --mount=type=secret,id=node_auth_token,env=NODE_AUTH_TOKEN,required=true \\\n\s+--mount=type=bind,source=\.npmrc,target=\S+\/\.npmrc \\\n\s+npm ci\s*\n/);
