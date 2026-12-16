@@ -65,10 +65,5 @@ steps:
     request: {method: POST, path: /api/auth/login, headers: *signin, json: {email: "{{marker.email}}", password: "{{marker.password}}2"}}
     capture:
       access_token: {from: cookie.accessToken, sensitive: true}
-  - name: sign out
-    request:
-      method: POST
-      path: /api/auth/logout
-      headers: {Origin: "http://localhost:5000", Sec-Fetch-Site: same-origin, Cookie: "accessToken={{access_token}}"}
-      # The auth routes only take JSON bodies (415 otherwise).
-      json: {}
+  # No sign-out step: since MAIR-1267 Login neither renews nor ends a session (its former
+  # /api/auth/logout and /api/auth/refresh answer 404), the business front does (MAIR-1423).
