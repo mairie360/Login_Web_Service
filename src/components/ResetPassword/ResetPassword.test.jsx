@@ -59,7 +59,8 @@ describe('ResetPassword', () => {
     fireEvent.change(screen.getByLabelText('Nouveau mot de passe'), { target: { value: 'dominique-mairie-2027' } });
     fireEvent.change(screen.getByLabelText('Confirmer le mot de passe'), { target: { value: 'dominique-mairie-2027' } });
     fireEvent.submit(document.querySelector('form'));
-    await waitFor(() => expect(navigate).toHaveBeenCalledExactlyOnceWith('https://dashboard.example.test/'));
+    // The session opens on Login and reaches the front through the handoff route (host-only cookies, MAIR-1287).
+    await waitFor(() => expect(navigate).toHaveBeenCalledExactlyOnceWith('/api/auth/handoff?redirect=https%3A%2F%2Fdashboard.example.test%2F'));
     expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ token, newPassword: 'dominique-mairie-2027' });
     vi.unstubAllGlobals();
   });

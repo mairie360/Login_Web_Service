@@ -792,7 +792,7 @@ test('MAIR-1417 a reused first password shows its own message, keeps the screen,
     { new_password: 'An0ther-secret-pass', token: '00000000-0000-4000-8000-000000000001' },
   ]);
   assert.equal(front.cookies.get('accessToken'), 'fresh-access-token');
-  assert.deepEqual(window.location.assigned, ['https://dashboard.mairie.test/']);
+  assert.deepEqual(window.location.assigned, [handoff('https://dashboard.mairie.test/')]);
 });
 
 test('an unreachable API is rendered as the unavailable-service message', async () => {
