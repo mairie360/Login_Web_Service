@@ -82,6 +82,8 @@ export function usePasskeyOffer(onDone: () => void, currentPassword: string) {
   }, [onDone]);
 
   useEffect(() => {
+    // The proof is cleared once the offer is finished: nothing is created then (the route would refuse an empty password).
+    if (!currentPassword) return;
     let active = true;
     const controller = new AbortController();
     const timer = window.setTimeout(() => controller.abort(), AUTOMATIC_TIMEOUT_MS);

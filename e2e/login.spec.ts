@@ -12,7 +12,16 @@ const FIRST_SIGN_IN = 'membre-lecteur@mairie360.fr';
 // Front the agent asked for: not part of the stack, the browser request is answered here.
 const DESTINATION = process.env.E2E_DASHBOARD_URL ?? 'http://dashboard.e2e.invalid/';
 
+// The seed accepts passkeys (e2e/seed/init-e2e.sql), so a password sign-in proposes one: these journeys
+// decline it on their browser, as « Ne plus me le proposer sur cet appareil » does.
 test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    try {
+      window.localStorage.setItem('mairie360.passkey-offer.dismissed', '1');
+    } catch {
+      // about:blank and opaque origins have no storage.
+    }
+  });
   await page.route(`${DESTINATION}**`, (route) =>
     route.fulfill({ status: 200, contentType: 'text/html', body: '<h1>Tableau de bord</h1>' }));
   await page.goto(`/?redirect=${encodeURIComponent(DESTINATION)}`);
@@ -23,11 +32,12 @@ async function signIn(page: import('@playwright/test').Page, email: string, pass
   await page.getByLabel('Email professionnel').fill(email);
   await page.getByLabel('Mot de passe', { exact: true }).fill(password);
   const response = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/auth/login');
-  await page.getByRole('button', { name: 'Se connecter' }).click();
+  // Exact: « Se connecter avec une passkey » sits under the main action.
+  await page.getByRole('button', { name: 'Se connecter', exact: true }).click();
   return response;
 }
 
-test('MAIR-1287 a returning agent signs in and the session is handed over to the requested front', async ({ page, baseURL }) => {
+test('MAIR-1287 a returning agent signs in and the session is handed over to the requested front', async ({ page }) => {
   const handedOver = page.waitForRequest((r) => r.url().startsWith(new URL(DESTINATION).origin));
   const response = await signIn(page, RETURNING_AGENT, PASSWORD);
   expect(response.status()).toBe(200);
@@ -44,8 +54,9 @@ test('MAIR-1287 a returning agent signs in and the session is handed over to the
   expect(arrival.searchParams.get('code')).toMatch(/^[A-Za-z0-9_-]{43}$/);
   expect(arrival.searchParams.get('next')).toBe(new URL(DESTINATION).pathname);
   await expect(page.getByRole('heading', { name: 'Tableau de bord' })).toBeVisible();
-  // Once handed over, the session no longer belongs to Login.
-  const kept = (await page.context().cookies(baseURL!)).map((cookie) => cookie.name);
+  // Once handed over, the session no longer belongs to Login. Every cookie of the context, whatever its
+  // path: the URL form of cookies() leaves out the refresh cookie, which lives under /api.
+  const kept = (await page.context().cookies()).map((cookie) => cookie.name);
   expect(kept).not.toContain('__Host-accessToken');
   expect(kept).not.toContain('__Secure-refreshToken');
 });
