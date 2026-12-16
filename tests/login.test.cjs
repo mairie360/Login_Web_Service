@@ -32,31 +32,35 @@ test('the access cookie uses the Authorization token returned by the API', async
   assert.deepEqual(await result.json(), { success: true });
   assert.equal(result.headers.get('cache-control'), 'no-store');
 });
-test('production scopes both cookies to the configured domain and keeps the refresh token server-only', async () => {
+test('MAIR-1287 production keeps both cookies on the Login host and the refresh token server-only', async () => {
   process.env.NODE_ENV = 'production';
   process.env.COOKIE_DOMAIN = '.dev.mairie360-eip.fr';
   global.fetch = async () => Response.json({ refresh_token: 'refresh-secret' }, { headers: { Authorization: 'Bearer access-secret' } });
   const result = await POST(loginRequest());
   assert.equal(result.status, 200);
-  const accessCookie = result.cookies.get('accessToken');
-  const refreshCookie = result.cookies.get('refreshToken');
-  assert.deepEqual({ domain: accessCookie.domain, secure: accessCookie.secure, httpOnly: accessCookie.httpOnly }, {
-    domain: '.dev.mairie360-eip.fr', secure: true, httpOnly: true,
+  const accessCookie = result.cookies.get('__Host-accessToken');
+  const refreshCookie = result.cookies.get('__Secure-refreshToken');
+  assert.deepEqual({ value: accessCookie.value, domain: accessCookie.domain, secure: accessCookie.secure, httpOnly: accessCookie.httpOnly, path: accessCookie.path }, {
+    value: 'access-secret', domain: undefined, secure: true, httpOnly: true, path: '/',
   });
   assert.deepEqual({ domain: refreshCookie.domain, secure: refreshCookie.secure, httpOnly: refreshCookie.httpOnly, sameSite: refreshCookie.sameSite, path: refreshCookie.path, maxAge: refreshCookie.maxAge }, {
-    domain: '.dev.mairie360-eip.fr', secure: true, httpOnly: true, sameSite: 'strict', path: '/api', maxAge: 2592000,
+    domain: undefined, secure: true, httpOnly: true, sameSite: 'strict', path: '/api', maxAge: 2592000,
   });
+  // The cookies the former fronts shared on the parent domain are expired there.
+  const setCookie = result.headers.getSetCookie();
+  assert.ok(setCookie.some((line) => /^accessToken=;/.test(line) && /Domain=\.dev\.mairie360-eip\.fr/i.test(line) && /Max-Age=0/i.test(line)), setCookie.join('\n'));
+  assert.ok(setCookie.some((line) => /^refreshToken=;/.test(line) && /Domain=\.dev\.mairie360-eip\.fr/i.test(line)), setCookie.join('\n'));
   assert.ok(refreshCookie.expires.valueOf() > Date.now() + 2591940 * 1000);
   assert.deepEqual(await result.json(), { success: true });
 });
-test('production rejects a missing shared cookie domain before contacting the API', async () => {
+test('MAIR-1287 production signs in without a shared cookie domain', async () => {
   process.env.NODE_ENV = 'production';
   delete process.env.COOKIE_DOMAIN;
-  let called = false;
-  global.fetch = async () => { called = true; throw new Error('unexpected API call'); };
+  global.fetch = async () => Response.json({ refresh_token: 'refresh-secret' }, { headers: { Authorization: 'Bearer access-secret' } });
   const result = await POST(loginRequest());
-  assert.equal(result.status, 503);
-  assert.equal(called, false);
+  assert.equal(result.status, 200);
+  assert.equal(result.cookies.get('__Host-accessToken').value, 'access-secret');
+  assert.equal(result.cookies.get('__Host-accessToken').domain, undefined);
   assert.equal(result.cookies.get('accessToken'), undefined);
   assert.equal(result.cookies.get('refreshToken'), undefined);
 });

@@ -6,9 +6,23 @@
 
 export const LEGAL_NOTICE_PATH = "/mentions-legales";
 export const PRIVACY_POLICY_PATH = "/confidentialite";
+export const ACCESSIBILITY_STATEMENT_PATH = "/accessibilite";
 export const TO_COMPLETE = "À compléter par la mairie";
 
 export type Subprocessor = { name: string; location: string; purpose: string };
+/** RGAA compliance status of the instance; "none" until an audit says otherwise. */
+export type AccessibilityStatus = "full" | "partial" | "none";
+export type AccessibilityConfig = {
+  status: AccessibilityStatus;
+  /** Share of the applicable RGAA criteria met, 0 to 100; null when no audit was given. */
+  rate: number | null;
+  /** Date of the statement, as written by the mairie (e.g. "7 décembre 2026"). */
+  date: string;
+  /** Address to write to for an accessible alternative. */
+  contact: string;
+  /** Contents known not to be accessible. */
+  nonCompliant: string[];
+};
 export type LegalConfig = {
   mairie: { name: string; address: string; email: string };
   publicationDirector: string;
@@ -16,6 +30,7 @@ export type LegalConfig = {
   host: { name: string; address: string };
   retention: Array<{ label: string; period: string }>;
   subprocessors: Subprocessor[];
+  accessibility: AccessibilityConfig;
   /** false when LEGAL_CONFIG is missing or not valid JSON: the pages say so. */
   configured: boolean;
 };
@@ -36,6 +51,13 @@ const UNITS: Record<string, [string, string]> = {
   month: ["mois", "mois"],
   year: ["an", "ans"],
 };
+
+const STATUSES: AccessibilityStatus[] = ["full", "partial", "none"];
+
+/** The rate as given when it is a number between 0 and 100, otherwise null. */
+function readRate(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 100 ? value : null;
+}
 
 /** "6 months" -> "6 mois", "1 year" -> "1 an"; anything else is shown as given. */
 export function frenchPeriod(period: string): string {
@@ -65,6 +87,8 @@ export function readLegalConfig(raw: string | undefined = process.env.LEGAL_CONF
   const dpo = record(parsed.dpo);
   const host = record(parsed.host);
   const retention = record(parsed.retention);
+  const accessibility = record(parsed.accessibility);
+  const status = text(accessibility.status) as AccessibilityStatus;
   return {
     mairie: { name: text(mairie.name), address: text(mairie.address), email: text(mairie.email) },
     publicationDirector: text(parsed.publicationDirector),
@@ -78,6 +102,14 @@ export function readLegalConfig(raw: string | undefined = process.env.LEGAL_CONF
       .map(record)
       .map((s) => ({ name: text(s.name), location: text(s.location), purpose: text(s.purpose) }))
       .filter((s) => s.name),
+    accessibility: {
+      // Without an audit the law says "non conforme": never claim more than the instance declares.
+      status: STATUSES.includes(status) ? status : "none",
+      rate: readRate(accessibility.rate),
+      date: text(accessibility.date),
+      contact: text(accessibility.contact),
+      nonCompliant: (Array.isArray(accessibility.nonCompliant) ? accessibility.nonCompliant : []).map(text).filter(Boolean),
+    },
     configured,
   };
 }

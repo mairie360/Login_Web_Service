@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SecureAccountStep } from './index';
+import { flushAnnouncements } from "@tests/component/announcements";
 
 const reply = (status, body) => Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }));
 const CODES = ['YOQM-3Y5S', '2ZXN-64EK', '7KNA-K6CC', 'FDGB-RIMD', 'WQZH-JFBF', 'HTET-ID44', 'K4CD-EDXC', '52CF-QF3J', '73KG-ZKVB', 'YHUI-67QX'];
@@ -42,7 +43,7 @@ describe('SecureAccountStep (F7)', () => {
     expect(await screen.findByText('Ajoutez Mairie 360 à votre application')).toBeTruthy();
   });
 
-  it('MAIR-1261 F7: the passkey comes first and is selected, and « Encore une étape. » says the modules wait', () => {
+  it('MAIR-1261 F7: the passkey comes first and is selected, and « Encore une étape. » says the modules wait', async () => {
     const fetchMock = route({});
     vi.stubGlobal('PublicKeyCredential', function PublicKeyCredential() {});
     Object.defineProperty(navigator, 'credentials', { configurable: true, value: {} });
@@ -51,6 +52,7 @@ describe('SecureAccountStep (F7)', () => {
     expect(radios.map((radio) => radio.value)).toEqual(['passkey', 'app']);
     expect(radios[0].checked).toBe(true);
     expect(screen.getByRole('group', { name: /Méthode de vérification/ })).toBeTruthy();
+    await flushAnnouncements();
     expect(screen.getByText('Encore une étape.')).toBeTruthy();
     expect(screen.getByText('Vous accéderez à vos modules dès que votre compte sera sécurisé.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Continuer' }));
@@ -58,9 +60,10 @@ describe('SecureAccountStep (F7)', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('passkey only, browser without WebAuthn: tells the agent instead of offering a method it cannot run', () => {
+  it('passkey only, browser without WebAuthn: tells the agent instead of offering a method it cannot run', async () => {
     const fetchMock = vi.fn();
     const { onBack } = setup(fetchMock, { totp: false, passkey: true, backupCodes: true });
+    await flushAnnouncements();
     expect(screen.getByText('Votre navigateur ne permet pas de créer une passkey.')).toBeTruthy();
     expect(fetchMock).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Retour à la connexion' }));
