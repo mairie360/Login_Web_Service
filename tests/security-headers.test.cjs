@@ -20,7 +20,9 @@ test('every page gets a per-request nonce CSP forwarded to Next.js', () => {
   // lib-components 3 (MAIR-1307): no style attribute at all, and the violations are reported to this front.
   assert.match(csp, /style-src-attr 'none'/);
   assert.doesNotMatch(csp, /'unsafe-inline'/);
-  assert.match(csp, /report-to csp-endpoint; report-uri \/api\/csp-report/);
+  // lib-components 3.0.2: reports through the Reporting API only; ZAP flags the deprecated report-uri (10055).
+  assert.match(csp, /report-to csp-endpoint/);
+  assert.doesNotMatch(csp, /report-uri/);
   assert.equal(first.headers.get('reporting-endpoints'), 'csp-endpoint="/api/csp-report"');
   assert.match(csp, /form-action 'self'/);
   assert.match(csp, /frame-ancestors 'none'/);
