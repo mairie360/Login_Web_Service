@@ -22,14 +22,16 @@ select_test_modules() {
 
 run_module_passes() {
   local kind="$1" pass="$2" modules module code failed=() skipped=()
-  local stack_left
-  stack_left="$(mktemp -u)"
-  export MODULE_PASSES_STACK_LEFT="$stack_left"
+  local state_dir stack_left
   modules="$(select_test_modules "$kind")" || return 1
   if [ -z "$modules" ]; then
     echo "==> No $kind module selected (TEST_MODULES=${TEST_MODULES:-}): nothing to test."
     return 0
   fi
+  # A private directory, created before any pass: the marker of a stack left behind can always be written there.
+  state_dir="$(mktemp -d)" || { echo "Cannot create a temporary directory (TMPDIR=${TMPDIR:-}): no $kind pass is run."; return 1; }
+  stack_left="$state_dir/stack-left"
+  export MODULE_PASSES_STACK_LEFT="$stack_left"
   echo "==> $kind modules: $(echo "$modules" | tr '\n' ' ')"
   for module in $modules; do
     if [ -e "$stack_left" ]; then
@@ -45,7 +47,7 @@ run_module_passes() {
     echo "==> [$module] exit code: $code"
     [ "$code" -eq 0 ] || failed+=("$module")
   done
-  rm -f "$stack_left"
+  rm -rf "$state_dir"
   echo "----------------------------------------"
   [ "${#skipped[@]}" -eq 0 ] || echo "Not run, a stack was left behind: ${skipped[*]}"
   if [ "${#failed[@]}" -gt 0 ] || [ "${#skipped[@]}" -gt 0 ]; then

@@ -158,6 +158,15 @@ test('MAIR-1406 a pass that cannot remove its stack fails, and no other module s
   assert.match(run.stdout, /==> \[sign-in\] exit code: 1/);
   assert.match(run.stdout, /Not run, a stack was left behind: recovery legal/);
   assert.match(run.stdout, /Failed zap module\(s\): sign-in/);
+
+  // A TMPDIR that does not exist runs no pass at all, instead of losing the marker after a failed teardown.
+  const missing = bash(
+    `source scripts/module-passes.sh; fake_pass() { echo "PASS $1"; }; run_module_passes zap fake_pass`,
+    { TEST_MODULES: undefined, TMPDIR: '/nonexistent/module-passes-tmp' },
+  );
+  assert.notEqual(missing.status, 0, missing.stdout + missing.stderr);
+  assert.doesNotMatch(missing.stdout, /^PASS /m);
+  assert.match(missing.stdout, /Cannot create a temporary directory/);
 });
 
 test('MAIR-1406 security_test.sh and performance_test.sh run their module passes through the shared loop', () => {
