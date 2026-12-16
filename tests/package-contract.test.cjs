@@ -16,7 +16,7 @@ const pinned = manifest.dependencies[PACKAGE_NAME];
 
 test('the authentication API contract package is pinned to an exact published version, installed as locked', async () => {
   const { isAcceptedContractVersion } = await import('../scripts/contract-version.mjs');
-  assert.ok(isAcceptedContractVersion(pinned), `${PACKAGE_NAME} must be pinned to an exact version X.Y.Z, 0.0.0-dev-<sha7> or 0.0.0-staging.<sha7> (no range)`);
+  assert.ok(isAcceptedContractVersion(pinned), `${PACKAGE_NAME} must be pinned to an exact version X.Y.Z, 0.0.0-dev-<sha7>, 0.0.0-staging.<sha7> or 0.0.0-pr-<n>-<sha7> (no range)`);
   assert.equal(readJson(`node_modules/${PACKAGE_NAME}/package.json`).version, pinned);
   assert.equal(readJson('package-lock.json').packages[`node_modules/${PACKAGE_NAME}`].version, pinned);
 });
@@ -51,6 +51,14 @@ test('the contract version policy accepts releases, dev and staging packages', a
   assert.equal(isAcceptedContractVersion('0.0.0-dev-138dc8e'), true);
   assert.equal(isAcceptedContractVersion('0.0.0-staging.187e272'), true);
   for (const rejected of ['^1.5.0', '1.5', '0.0.0-dev.138dc8e', '0.0.0-staging-187e272', '0.0.0-dev-138dc8e0d80ef4e08e8db73ec2832911f42e75ae', 'dev', 'latest']) {
+    assert.equal(isAcceptedContractVersion(rejected), false, rejected);
+  }
+});
+
+test('MAIR-1244 the contract version policy accepts the preview of an API pull request', async () => {
+  const { isAcceptedContractVersion } = await import('../scripts/contract-version.mjs');
+  assert.equal(isAcceptedContractVersion('0.0.0-pr-42-138dc8e'), true);
+  for (const rejected of ['0.0.0-pr-0-138dc8e', '0.0.0-pr-42-138dc8', '0.0.0-pr-42-138DC8E', '0.0.0-pr-42.138dc8e', '0.0.0-pr-x-138dc8e', '^0.0.0-pr-42-138dc8e', 'pr']) {
     assert.equal(isAcceptedContractVersion(rejected), false, rejected);
   }
 });
