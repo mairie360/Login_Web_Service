@@ -46,6 +46,8 @@ The screens shown right after a sign-in call the API with the session just opene
 
 A password reset on an account that has, or must enrol, a second factor is answered `202` by the API: the password is changed but no session is opened. `/api/auth/reset-password` then answers `{ success: true, signInRequired: true }` without any cookie, and the page sends the agent to the sign-in, which runs the second step with the new password.
 
+A new password used recently (the current one or one of the last five) is refused by the API with `409 text/plain` `password_reused: …` on `force_change_password` and `reset_password` (MAIR-1417). `/api/auth/force-change-password` and `/api/auth/reset-password` answer `409 { message: "Ce mot de passe a déjà été utilisé, choisissez-en un nouveau." }`: the one-time token is not spent, so the `passwordChangeToken` cookie is kept, no `restartLogin` is sent and the reset link stays usable. Both screens show that message alone and keep the input; another `409` keeps the generic message.
+
 The generic proxy reads the versioned OpenAPI contract and only relays the probes of the API (`/health`, `/ready`, see below). It filters transport headers, disables caching and does not follow redirects. Its timeout is 15 seconds.
 
 ## Data and persistence
