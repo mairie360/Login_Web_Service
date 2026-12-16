@@ -9,13 +9,16 @@
   ],
   "modules": {
     "sign-in": {
-      "description": "Sign-in page and the steps it hosts: password, first-connection change, second factor, passkeys, unusual activity, plus the probes the relay serves",
+      "description": "Sign-in page and the steps it hosts: password, first-connection change, second factor, passkeys, unusual activity, the session handoff to the front and the CSP reports, plus the probes",
       "owns": [
         "^/(\\?.*)?$",
         "^/api/auth/(login|login/2fa|force-change-password|force_change_password)(\\?.*)?$",
         "^/api/auth/(2fa|passkey)([/?].*)?$",
         "^/api/(passkeys|security-alert)([/?].*)?$",
-        "^/(health|ready)(\\?.*)?$"
+        "^/(health|ready)(\\?.*)?$",
+        "^/api/health(\\?.*)?$",
+        "^/api/auth/handoff(\\?.*)?$",
+        "^/api/csp-report(\\?.*)?$"
       ],
       "zap": {
         "entry": "/",
@@ -61,11 +64,11 @@
       }
     },
     "legal": {
-      "description": "Legal notice and privacy policy",
-      "owns": ["^/(mentions-legales|confidentialite)(\\?.*)?$"],
+      "description": "Legal notice, privacy policy and accessibility statement",
+      "owns": ["^/(mentions-legales|confidentialite|accessibilite)(\\?.*)?$"],
       "zap": {
         "entry": "/mentions-legales",
-        "seeds": ["/mentions-legales", "/confidentialite"]
+        "seeds": ["/mentions-legales", "/confidentialite", "/accessibilite"]
       }
     }
   }

@@ -43,11 +43,12 @@ function listModules(kind, modules = loadModules()) {
 function selectModules(kind, requested, modules = loadModules()) {
   const known = listModules(kind, modules);
   const names = String(requested ?? '').split(/[\s,]+/).filter(Boolean);
-  if (names.length === 0 || names.includes('all')) return known;
-  const unknown = names.filter((name) => !Object.hasOwn(modules, name));
+  // Every name but `all` is checked first: `all,signin` must fail on the typo, not start every module.
+  const unknown = names.filter((name) => name !== 'all' && !Object.hasOwn(modules, name));
   if (unknown.length) {
     throw new Error(`TEST_MODULES names unknown module(s): ${unknown.join(', ')} (known: ${Object.keys(modules).join(', ')})`);
   }
+  if (names.length === 0 || names.includes('all')) return known;
   return known.filter((name) => names.includes(name));
 }
 

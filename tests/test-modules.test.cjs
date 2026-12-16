@@ -105,6 +105,9 @@ test('MAIR-1406 TEST_MODULES=<one module> selects exactly that module', () => {
 
 test('MAIR-1406 TEST_MODULES with an unknown module fails instead of passing green', () => {
   assert.throws(() => selectModules('zap', 'sign-in,signin'), /unknown module\(s\): signin/);
+  // Next to `all` too: a typo never widens the run to every module.
+  assert.throws(() => selectModules('zap', 'all,signin'), /unknown module\(s\): signin/);
+  assert.deepEqual(selectModules('zap', 'all,recovery'), ['sign-in', 'recovery', 'legal']);
   const out = [];
   const err = [];
   const code = main(['select', 'zap'], { TEST_MODULES: 'second-factor' }, { write: (text) => out.push(text) }, { write: (text) => err.push(text) });
@@ -144,6 +147,19 @@ test('MAIR-1406 the pass loop of the scripts runs exactly the selected modules a
   assert.match(typo.stderr, /legall/);
 });
 
+test('MAIR-1406 a pass that cannot remove its stack fails, and no other module starts on it', () => {
+  const run = bash(
+    `source scripts/module-passes.sh; fake_pass() { echo "PASS $1"; [ "$1" != sign-in ] || module_stack_left; return 0; }; run_module_passes zap fake_pass`,
+    { TEST_MODULES: undefined },
+  );
+  const passes = run.stdout.split('\n').filter((line) => line.startsWith('PASS ')).map((line) => line.split(' ')[1]);
+  assert.notEqual(run.status, 0, run.stdout + run.stderr);
+  assert.deepEqual(passes, ['sign-in']);
+  assert.match(run.stdout, /==> \[sign-in\] exit code: 1/);
+  assert.match(run.stdout, /Not run, a stack was left behind: recovery legal/);
+  assert.match(run.stdout, /Failed zap module\(s\): sign-in/);
+});
+
 test('MAIR-1406 security_test.sh and performance_test.sh run their module passes through the shared loop', () => {
   for (const [script, kind, variable, compose, service] of [
     ['security_test.sh', 'zap', 'ZAP_MODULE', 'docker-compose-security.yml', 'security-scan'],
@@ -156,7 +172,7 @@ test('MAIR-1406 security_test.sh and performance_test.sh run their module passes
     // Each pass is self-contained: its own key pair, its own stack, torn down with its volumes.
     const pass = source.split(`${kind}_pass() {`)[1].split('\n}\n')[0];
     assert.match(pass, /source \.\/stack_secrets\.sh \|\| return 1/);
-    assert.match(pass, /docker compose -f "\$COMPOSE_FILE" down -v/);
+    assert.match(pass, /if ! docker compose -f "\$COMPOSE_FILE" down -v; then\s+module_stack_left\s+exit_code=1/);
     const stack = read(compose);
     assert.match(stack, /- \.\/test-modules\.json:\/(zap\/wrk\/)?test-modules\.json:ro/, compose);
     assert.match(stack.split(`  ${service}:\n`)[1], new RegExp(`${variable}: \\$\\{${variable}:-\\}`), compose);
@@ -202,7 +218,7 @@ test('MAIR-1406 every page and route of the app belongs to exactly one ZAP modul
     assert.ok(modules[owners[0]].zap, `${urlPath} belongs to a module with a ZAP pass`);
     (byModule[owners[0]] ||= []).push(urlPath);
   }
-  assert.deepEqual(byModule.legal, ['/confidentialite', '/mentions-legales']);
+  assert.deepEqual(byModule.legal, ['/accessibilite', '/confidentialite', '/mentions-legales']);
   assert.deepEqual(byModule.recovery, ['/api/auth/forgot-password', '/api/auth/reset-password', '/forgot-password', '/reset-password']);
   for (const urlPath of ['/', '/api/auth/login', '/api/auth/login/2fa', '/api/auth/2fa/setup', '/api/auth/passkey/options', '/api/passkeys/name', '/api/security-alert/acknowledge', '/health']) {
     assert.ok(byModule['sign-in'].includes(urlPath), urlPath);
@@ -242,7 +258,7 @@ const callsTo = (result, name) => result.calls.filter(([call]) => call === name)
 test('MAIR-1406 without ZAP_MODULE the hook is the single pass of before: root target, every seed, nothing excluded', () => {
   for (const value of [undefined, '', 'all']) {
     const result = runZapHooks(value);
-    assert.deepEqual(callsTo(result, 'core.access_url'), [`${ORIGIN}/forgot-password`, `${ORIGIN}/reset-password?token=invalid-scan-token`, `${ORIGIN}/mentions-legales`, `${ORIGIN}/confidentialite`]);
+    assert.deepEqual(callsTo(result, 'core.access_url'), [`${ORIGIN}/forgot-password`, `${ORIGIN}/reset-password?token=invalid-scan-token`, `${ORIGIN}/mentions-legales`, `${ORIGIN}/confidentialite`, `${ORIGIN}/accessibilite`]);
     assert.deepEqual(callsTo(result, 'spider.exclude_from_scan'), []);
     assert.deepEqual(callsTo(result, 'core.exclude_from_proxy'), []);
     assert.equal(result.access_target, null);

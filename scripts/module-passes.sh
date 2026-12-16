@@ -6,7 +6,14 @@
 #   run_module_passes <zap|k6> <pass function>
 #
 # The pass function gets the module name as $1, runs in a subshell (stack_secrets.sh exports a fresh key pair per
-# pass, and nothing leaks from one pass to the next) and answers the exit code of that pass.
+# pass, and nothing leaks from one pass to the next) and answers the exit code of that pass. When it cannot remove
+# its stack it calls `module_stack_left`: the pass fails and no other module starts on the stack left behind.
+
+# Called by a pass whose `docker compose down -v` failed.
+module_stack_left() {
+  echo "The stack of this module could not be removed: no other module starts on it."
+  : > "${MODULE_PASSES_STACK_LEFT:?run_module_passes sets it}"
+}
 
 # Prints the selected modules of a kind, one per line (scripts/test-modules.cjs select).
 select_test_modules() {
@@ -14,7 +21,10 @@ select_test_modules() {
 }
 
 run_module_passes() {
-  local kind="$1" pass="$2" modules module code failed=()
+  local kind="$1" pass="$2" modules module code failed=() skipped=()
+  local stack_left
+  stack_left="$(mktemp -u)"
+  export MODULE_PASSES_STACK_LEFT="$stack_left"
   modules="$(select_test_modules "$kind")" || return 1
   if [ -z "$modules" ]; then
     echo "==> No $kind module selected (TEST_MODULES=${TEST_MODULES:-}): nothing to test."
@@ -22,16 +32,23 @@ run_module_passes() {
   fi
   echo "==> $kind modules: $(echo "$modules" | tr '\n' ' ')"
   for module in $modules; do
+    if [ -e "$stack_left" ]; then
+      skipped+=("$module")
+      continue
+    fi
     echo "========================================"
     echo "==> [$module] $kind pass"
     echo "========================================"
     ( "$pass" "$module" )
     code=$?
+    [ ! -e "$stack_left" ] || [ "$code" -ne 0 ] || code=1
     echo "==> [$module] exit code: $code"
     [ "$code" -eq 0 ] || failed+=("$module")
   done
+  rm -f "$stack_left"
   echo "----------------------------------------"
-  if [ "${#failed[@]}" -gt 0 ]; then
+  [ "${#skipped[@]}" -eq 0 ] || echo "Not run, a stack was left behind: ${skipped[*]}"
+  if [ "${#failed[@]}" -gt 0 ] || [ "${#skipped[@]}" -gt 0 ]; then
     echo "Failed $kind module(s): ${failed[*]}"
     echo "----------------------------------------"
     return 1

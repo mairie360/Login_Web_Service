@@ -46,7 +46,10 @@ k6_pass() {
   docker compose -f "$COMPOSE_FILE" logs "$SERVICE_NAME"
 
   echo "==> [$module] [4/4] Removing the containers..."
-  docker compose -f "$COMPOSE_FILE" down -v
+  if ! docker compose -f "$COMPOSE_FILE" down -v; then
+    module_stack_left
+    exit_code=1
+  fi
 
   return "$exit_code"
 }
