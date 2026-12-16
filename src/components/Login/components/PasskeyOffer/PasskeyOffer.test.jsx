@@ -157,6 +157,18 @@ describe('MAIR-811 F8 passkey offer after a password sign-in', () => {
     await act(async () => {});
   });
 
+  it('MAIR-1286 a password the API refuses during the automatic creation keeps its alert on the offer', async () => {
+    stubBrowser({ conditionalCreate: true });
+    routes['/api/passkeys/options'] = () => reply(403, { message: 'Le mot de passe n’a pas pu être vérifié.', reason: 'proof' });
+    const onDone = vi.fn();
+    render(<PasskeyOffer onDone={onDone} currentPassword="Signed-in-password-1" />);
+    expect(await screen.findByRole('heading', { name: 'Connectez-vous plus vite avec une passkey' })).toBeTruthy();
+    expect(screen.getByText('Le mot de passe n’a pas pu être vérifié.')).toBeTruthy();
+    expect(screen.getByText('Vous pourrez créer une passkey dans Paramètres, rubrique Sécurité.')).toBeTruthy();
+    expect(create).not.toHaveBeenCalled();
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
   it('MAIR-1286 a password the API refuses ends on an alert that points to Paramètres, without a ceremony', async () => {
     routes['/api/passkeys/options'] = () => reply(403, { message: 'Le mot de passe n’a pas pu être vérifié.', reason: 'proof' });
     render(<PasskeyOffer onDone={vi.fn()} currentPassword="Signed-in-password-1" />);

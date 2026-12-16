@@ -2,7 +2,7 @@
 
 ## Shared UI 2.9.0 — MAIR-1261
 
-The front pins `@mairie360/lib-components@3.0.0` (entry 3.0.0 added to `tests/fixtures/shared-ui-releases.json`). Version 3 keeps the session cookies on the Login host and hands them over through `/api/auth/handoff` (MAIR-1287), styles without any `style` attribute and reports CSP violations (MAIR-1307): the control box of a field carries its text colour, the input inherits it.
+The front pins `@mairie360/lib-components@3.0.1` (entries 3.0.0 and 3.0.1 in `tests/fixtures/shared-ui-releases.json`; 3.0.1 gives the page title its line height without `!important`, so a user's text spacing applies, RGAA 10.12). Version 3 keeps the session cookies on the Login host and hands them over through `/api/auth/handoff` (MAIR-1287), styles without any `style` attribute and reports CSP violations (MAIR-1307): the control box of a field carries its text colour, the input inherits it.
 
 The front pins `@mairie360/lib-components@2.9.0` (entries 2.8.0 and 2.9.0 added to `tests/fixtures/shared-ui-releases.json`). The 2.7 → 2.9 changes touch none of the components Login renders, except the shared `municipal-theme.css`. The login and force-change routes now answer a `description` next to `message` for a refused sign-in (401) and a refused new password (400); `use-login-form.ts` shows it as the second line of the `ErrorAlert`.
 
@@ -45,6 +45,8 @@ The page validates its `redirect` query parameter on the server: only an absolut
 The screens shown right after a sign-in call the API with the session just opened (Login's access cookie sent as a Bearer token): the passkey proposal (`/api/passkeys*` → `/api/v1/user/me/passkeys/…`; the creation options carry the password the agent just signed in with, `{ currentPassword }` → `current_password`, since a session alone starts no registration, and the offer is not shown when no password was typed) and the unusual-activity alert (`/api/security-alert*` → `/api/v1/user/me/security-alert/…`).
 
 A password reset on an account that has, or must enrol, a second factor is answered `202` by the API: the password is changed but no session is opened. `/api/auth/reset-password` then answers `{ success: true, signInRequired: true }` without any cookie, and the page sends the agent to the sign-in, which runs the second step with the new password.
+
+A new password used recently (the current one or one of the last five) is refused by the API with `409 text/plain` `password_reused: …` on `force_change_password` and `reset_password` (MAIR-1417). `/api/auth/force-change-password` and `/api/auth/reset-password` answer `409 { message: "Ce mot de passe a déjà été utilisé, choisissez-en un nouveau." }`: the one-time token is not spent, so the `passwordChangeToken` cookie is kept, no `restartLogin` is sent and the reset link stays usable. Both screens show that message alone and keep the input; another `409` keeps the generic message.
 
 The generic proxy reads the versioned OpenAPI contract and only relays the probes of the API (`/health`, `/ready`, see below). It filters transport headers, disables caching and does not follow redirects. Its timeout is 15 seconds.
 
@@ -192,6 +194,8 @@ npm run build
 ```
 
 The package contains orval TypeScript, not `openapi.json`: [scripts/orval-contract.mjs](../../scripts/orval-contract.mjs) rebuilds the OpenAPI document from it and `contracts:sync` writes it to `contracts/openapi.json` (read by the proxy and the tests). `contracts:check` fails if the version is not an accepted exact version ([scripts/contract-version.mjs](../../scripts/contract-version.mjs)), if the installed package differs from `package.json`, if a `@mairie360/bff-*-openapi` package appears (this front has no BFF) or if the snapshot is stale. Route handlers import their types from `@mairie360/auth-api-openapi/model` and their paths from the `get…Url()` helpers of the package (`src/lib/auth-api.ts`). The `docker-compose*.yml` files do not move: they run `auth-api` on `${UPSTREAM_TAG:-dev}`.
+
+A pull request may also pin `0.0.0-pr-<n>-<sha7>`, the preview the CICD publishes for an open pull request of the API (MAIR-1244), to test a contract change before the API merges it; the `contract_pins` check of mairie360/CICD fails until it is replaced by the `0.0.0-dev-<sha7>` of the merge commit.
 
 Unit tests run the route handlers and the proxy with the real `fetch` against a fake authentication API served over HTTP ([tests/support/contract-mock-server.cjs](../../tests/support/contract-mock-server.cjs)) and driven by `contracts/openapi.json`: any request outside the contract (path, method, parameter, body), any mocked success that does not match its schema, or any call to another origin fails the test. Refusals, which the package does not type, are mocked as the API sends them: `text/plain`. [tests/network-calls.test.cjs](../../tests/network-calls.test.cjs) lists every `fetch` of the source and fails on a call that is neither a declared operation reached through `authApiUrl()` nor a same-origin route handler, and on any upstream variable other than `AUTH_API_URL`.
 

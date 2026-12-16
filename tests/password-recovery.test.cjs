@@ -92,6 +92,30 @@ test('expired or reused reset tokens produce a safe retry message without settin
   const result = await handle('reset_password', valid);
   assert.equal(result.status, 401); assert.match((await result.json()).message, /^Lien invalide ou expiré\. Demandez un nouveau lien pour continuer\.$/); assert.equal(result.headers.get('set-cookie'), null);
 });
+// MAIR-1417: the API refuses a password used recently with a 409 `password_reused` and does not spend the token.
+test('MAIR-1417 a reused password is refused with its own message, keeps the reset token usable and sets no cookie', async () => {
+  global.fetch = async (url, init) => { calls.push({ url, init }); return new Response('password_reused: this password was used recently, choose a new one.', { status: 409, headers: { 'content-type': 'text/plain; charset=utf-8' } }); };
+  const result = await handle('reset_password', valid);
+  assert.equal(result.status, 409);
+  assert.deepEqual(await result.json(), { message: 'Ce mot de passe a déjà été utilisé, choisissez-en un nouveau.' });
+  assert.equal(result.headers.get('set-cookie'), null);
+  assert.equal(result.headers.get('cache-control'), 'no-store');
+  // The same link works again with another password.
+  global.fetch = async (url, init) => { calls.push({ url, init }); return session(`Bearer ${jwt(90)}`); };
+  const retried = await handle('reset_password', { ...valid, newPassword: 'another-updated-password' });
+  assert.equal(retried.status, 200);
+  assert.deepEqual(calls.map(call => JSON.parse(call.init.body).token), [token, token]);
+});
+for (const [status, body, message] of [
+  [409, '', 'Le mot de passe n’a pas pu être modifié. Veuillez réessayer.'],
+  [400, 'Invalid `new_password`: must not be a common password', 'Ce mot de passe n’est pas accepté : utilisez au moins 12 caractères, évitez les mots de passe courants et n’y mettez ni votre adresse e-mail, ni votre prénom, ni votre nom.'],
+  [401, 'password_reused: not a 409', 'Lien invalide ou expiré. Demandez un nouveau lien pour continuer.'],
+]) test(`MAIR-1417 a ${status} that is not password_reused keeps its former message`, async () => {
+  global.fetch = async () => new Response(body, { status, headers: { 'content-type': 'text/plain' } });
+  const result = await handle('reset_password', valid);
+  assert.equal(result.status, status);
+  assert.deepEqual(await result.json(), { message });
+});
 for (const [name, authorization, body, status] of [
   ['missing session', null, {}], ['partial session', 'Bearer partial', {}],
   ['invalid response', null, { refresh_token: 'fixture-refresh' }], ['expired session', `Bearer ${jwt(-10)}`, { refresh_token: 'fixture-refresh' }],

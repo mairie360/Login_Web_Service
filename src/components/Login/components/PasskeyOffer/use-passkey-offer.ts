@@ -99,6 +99,8 @@ export function usePasskeyOffer(onDone: () => void, currentPassword: string) {
           if (active) onDoneRef.current();
           return;
         }
+        // A refused proof or registration is told on the offer, as after « Créer une passkey ».
+        if (created && "alert" in created && created.alert) setAlert(created.alert);
         setStage("offer");
       } catch {
         // Declined, timed out or refused: the agent is asked instead.
