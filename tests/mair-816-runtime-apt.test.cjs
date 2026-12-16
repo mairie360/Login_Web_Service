@@ -37,3 +37,12 @@ test('MAIR-1268 the runtime image upgrades zlib1g past CVE-2026-85091', () => {
   assert.match(stage, /apt-get -o Acquire::Retries=0 install -y --no-install-recommends [^]*?\bzlib1g\b[^]*?\n\s*&&/);
   assert.match(stage, /dpkg-query -W -f='\$\{Version\}' zlib1g\)" ge '1:1\.2\.13\.dfsg-1\+deb12u1'/);
 });
+
+// The release-dev Trivy gate refused the image for login / passwd 1:4.13+dfsg1-1+deb12u2 (shadow-utils,
+// CVE-2026-150246, HIGH, fixed in 1:4.13.1+dfsg1-0+deb12u1), still shipped by the node bookworm-slim base.
+test('the runtime image upgrades login and passwd past CVE-2026-150246', () => {
+  const stage = runtimeBase();
+  assert.match(stage, /apt-get -o Acquire::Retries=0 install -y --no-install-recommends [^]*?\blogin passwd\b[^]*?\n\s*&&/);
+  assert.match(stage, /dpkg-query -W -f='\$\{Version\}' passwd\)" ge '1:4\.13\.1\+dfsg1-0\+deb12u1'/);
+  assert.match(stage, /dpkg-query -W -f='\$\{Version\}' login\)" ge '1:4\.13\.1\+dfsg1-0\+deb12u1'/);
+});
