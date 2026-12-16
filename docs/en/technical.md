@@ -174,7 +174,7 @@ Browser authentication mutations require `Sec-Fetch-Site: same-origin`; a suppli
 
 The session cookies are host-only (no `Domain`): `__Host-accessToken` (path `/`) and `__Secure-refreshToken` (path `/api`) in production, `accessToken` / `refreshToken` in development. They are HttpOnly, SameSite strict and Secure in production. Its lifetime never exceeds the JWT `exp` or 24 hours; opaque or malformed access tokens receive a one-hour fallback, and expired JWTs are rejected. The sign-in handlers read the session the authentication API hands over (`src/lib/auth-api-session.ts`): the access JWT of the `Authorization: Bearer` response header and the `refresh_token` of the body, then apply the frontend's own cookie scopes. A missing or malformed header or token opens no session (502), and cookies set by the upstream are never adopted nor forwarded.
 
-The refresh token is kept in a separate HttpOnly, SameSite strict `refreshToken` cookie scoped to `/api` on the same configured domain. The single front renews and ends the session through its BFF; Login does neither. The test stacks run the authentication API and the database on the moving tag of the stage under test, `${UPSTREAM_TAG:-dev}`.
+The refresh token is kept in the separate refresh cookie described above (path `/api`, host-only like the access cookie). The single front renews and ends the session through its BFF; Login does neither. The test stacks run the authentication API and the database on the moving tag of the stage under test, `${UPSTREAM_TAG:-dev}`.
 
 The generic proxy returns 400 for an invalid path, 404 for a path outside its allow-list, 405 for a disallowed method and 502 when the API is unreachable or times out. The responses of the probes are preserved.
 

@@ -36,7 +36,7 @@ export default function AccessibilityStatementPage() {
         <p>
           {rate === null
             ? `Taux de conformité : ${orToComplete("")}.`
-            : `${rate} % des critères du RGAA applicables sont respectés.`}
+            : `${rate.toLocaleString("fr-FR")} % des critères du RGAA applicables sont respectés.`}
         </p>
       </section>
       {status !== "full" && (
@@ -57,7 +57,7 @@ export default function AccessibilityStatementPage() {
         <h2>Établissement de cette déclaration</h2>
         <p>
           Déclaration établie le {orToComplete(date)}, à partir de l’audit automatisé réalisé à chaque mise en
-          production (outils axe-core et Pa11y, navigateurs Firefox et Chrome).
+          production (outil axe-core, navigateur Chromium).
         </p>
       </section>
       <section>

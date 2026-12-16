@@ -16,7 +16,8 @@ export async function POST(request: NextRequest) {
   if (rejected) return rejected;
   const body = (await request.json().catch(() => null)) as { currentPassword?: unknown } | null;
   const currentPassword = body?.currentPassword;
-  if (typeof currentPassword !== "string" || !currentPassword || currentPassword.length > PASSWORD_MAX_LENGTH) {
+  // Counted in code points like the sign-in contract (255), not in UTF-16 units: a password that signs in is a valid proof.
+  if (typeof currentPassword !== "string" || !currentPassword || [...currentPassword].length > PASSWORD_MAX_LENGTH) {
     return NextResponse.json({ message: "Saisissez votre mot de passe.", reason: "proof" }, { status: 400, headers: NO_STORE });
   }
   const session = signedInHeaders(request);

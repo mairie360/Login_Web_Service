@@ -37,7 +37,7 @@ async function signIn(page: import('@playwright/test').Page, email: string, pass
   return response;
 }
 
-test('MAIR-1287 a returning agent signs in and the session is handed over to the requested front', async ({ page, baseURL }) => {
+test('MAIR-1287 a returning agent signs in and the session is handed over to the requested front', async ({ page }) => {
   const handedOver = page.waitForRequest((r) => r.url().startsWith(new URL(DESTINATION).origin));
   const response = await signIn(page, RETURNING_AGENT, PASSWORD);
   expect(response.status()).toBe(200);
@@ -54,8 +54,9 @@ test('MAIR-1287 a returning agent signs in and the session is handed over to the
   expect(arrival.searchParams.get('code')).toMatch(/^[A-Za-z0-9_-]{43}$/);
   expect(arrival.searchParams.get('next')).toBe(new URL(DESTINATION).pathname);
   await expect(page.getByRole('heading', { name: 'Tableau de bord' })).toBeVisible();
-  // Once handed over, the session no longer belongs to Login.
-  const kept = (await page.context().cookies(baseURL!)).map((cookie) => cookie.name);
+  // Once handed over, the session no longer belongs to Login. Every cookie of the context, whatever its
+  // path: the URL form of cookies() leaves out the refresh cookie, which lives under /api.
+  const kept = (await page.context().cookies()).map((cookie) => cookie.name);
   expect(kept).not.toContain('__Host-accessToken');
   expect(kept).not.toContain('__Secure-refreshToken');
 });

@@ -147,6 +147,20 @@ describe('MAIR-811 F8 passkey offer after a password sign-in', () => {
     expect(screen.queryByRole('heading', { name: 'Connectez-vous plus vite avec une passkey' })).toBeNull();
   });
 
+  it('MAIR-1286 once the proof is cleared, the automatic creation does not start again', async () => {
+    stubBrowser({ conditionalCreate: true });
+    const onDone = vi.fn();
+    const { rerender } = render(<PasskeyOffer onDone={onDone} currentPassword="Signed-in-password-1" />);
+    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
+    const before = fetchMock.mock.calls.length;
+    // The sign-in clears the proof when the offer is finished; the offer stays mounted while the page navigates.
+    rerender(<PasskeyOffer onDone={onDone} currentPassword="" />);
+    await act(async () => {});
+    expect(fetchMock.mock.calls.length).toBe(before);
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('heading', { name: 'Connectez-vous plus vite avec une passkey' })).toBeNull();
+  });
+
   it('when the automatic creation is declined, the offer is shown', async () => {
     stubBrowser({ conditionalCreate: true });
     create.mockRejectedValueOnce(new DOMException('declined', 'NotAllowedError'));

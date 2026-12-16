@@ -54,17 +54,28 @@ export async function signIn(page: Page, email: string, password: string): Promi
   return response;
 }
 
-/** The `accessToken` cookie a response of the front sets, `undefined` when it sets none. */
+/**
+ * The access cookie a response of the front sets, `undefined` when it sets none. MAIR-1287: in production
+ * the cookie is host-only and named `__Host-accessToken`.
+ */
 export async function sessionCookieOf(response: Response): Promise<string | undefined> {
-  return /(?:^|\n)accessToken=([^;]+)/.exec((await response.headerValue('set-cookie')) ?? '')?.[1];
+  return /(?:^|\n)(?:__Host-)?accessToken=([^;]+)/.exec((await response.headerValue('set-cookie')) ?? '')?.[1];
 }
 
 /** The agent reached the requested front, with the shared session cookie kept by the browser. */
 export async function expectSignedIn(page: Page) {
-  await page.waitForURL(DESTINATION);
+  // MAIR-1287: the session reaches the requested front through its handoff route, with a one-time code
+  // (never a token), and Login keeps no session cookie once it is handed over.
+  const destination = new URL(DESTINATION);
+  await page.waitForURL((url) => url.origin === destination.origin);
+  const arrival = new URL(page.url());
+  expect(arrival.pathname).toBe('/api/auth/handoff');
+  expect(arrival.searchParams.get('code')).toMatch(/^[A-Za-z0-9_-]{43}$/);
+  expect(arrival.searchParams.get('next')).toBe(destination.pathname);
   await expect(page.getByRole('heading', { name: 'Tableau de bord' })).toBeVisible();
-  const stored = (await page.context().cookies()).find((cookie) => cookie.name === 'accessToken');
-  expect(stored?.httpOnly).toBe(true);
+  // Every cookie of the context, whatever its path (the refresh cookie lives under /api).
+  const kept = (await page.context().cookies()).map((cookie) => cookie.name);
+  expect(kept.filter((name) => /accessToken|refreshToken/.test(name))).toEqual([]);
 }
 
 /** Leaves the session: the next sign-in starts from a browser without cookies. */
@@ -105,7 +116,10 @@ export function totpCode(secret: string, step: number): string {
   return String(binary % 1_000_000).padStart(6, '0');
 }
 
-type JournalEntry = { request: { body: string; loggedDate: number } };
+// `/__admin/requests/find` answers the logged requests themselves; `/__admin/requests` wraps each one in `request`.
+type LoggedRequest = { body: string; loggedDate: number };
+type JournalEntry = LoggedRequest | { request: LoggedRequest };
+const loggedRequest = (entry: JournalEntry): LoggedRequest => ('request' in entry ? entry.request : entry);
 
 /**
  * The newest password reset link the API e-mailed to `email`: the `RESET_URL` variable of the
@@ -120,7 +134,8 @@ export async function readResetLink(request: APIRequestContext, email: string): 
     if (!found.ok()) return '';
     const entries = ((await found.json()) as { requests?: JournalEntry[] }).requests ?? [];
     link = entries
-      .map((entry) => ({ at: entry.request.loggedDate, body: JSON.parse(entry.request.body) as { template?: { variables?: Record<string, unknown> } } }))
+      .map(loggedRequest)
+      .map((entry) => ({ at: entry.loggedDate, body: JSON.parse(entry.body) as { template?: { variables?: Record<string, unknown> } } }))
       .map(({ at, body }) => ({ at, url: body.template?.variables?.RESET_URL }))
       .filter((mail): mail is { at: number; url: string } => typeof mail.url === 'string' && /[?&]token=[0-9a-f-]{36}/.test(mail.url))
       .sort((a, b) => b.at - a.at)[0]?.url ?? '';

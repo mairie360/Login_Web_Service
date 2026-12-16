@@ -40,10 +40,11 @@ test('MAIR-1324 a forgotten password is reset from the e-mailed link, then the a
   await page.getByRole('button', { name: 'Modifier le mot de passe' }).click();
   const resetResponse = await reset;
   expect(resetResponse.status()).toBe(200);
-  // No second factor on this account: the reset opens the session, like a sign-in.
+  // No second factor on this account: the reset opens the session, like a sign-in, and hands it over to
+  // the requested front at once (the success message only shows until that navigation commits, so it is
+  // checked by the component tests, not here).
   expect(await sessionCookieOf(resetResponse)).toBeTruthy();
-  await expect(page.getByText('Mot de passe modifié.')).toBeVisible();
-  await expect(page.getByText('Vous pouvez vous connecter.')).toBeVisible();
+  await expectSignedIn(page);
 
   // The link is spent: opened again, it is refused as invalid or expired.
   await page.goto(link);

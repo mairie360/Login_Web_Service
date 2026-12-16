@@ -43,6 +43,17 @@ test('MAIR-811 options: the session of the cookie goes as a Bearer to the API, o
   assert.equal(result.headers.get('cache-control'), 'no-store');
 });
 
+test('MAIR-1286 options: the proof is measured in code points, as the sign-in contract measures the password', async () => {
+  let calls = 0;
+  global.fetch = async () => { calls += 1; return Response.json({ options: { publicKey: { challenge: 'AQID' } } }); };
+  // 130 code points, 260 UTF-16 units: a password the sign-in accepts is a valid proof.
+  const astral = '😀'.repeat(130);
+  assert.equal((await options(post('/api/passkeys/options', { currentPassword: astral }))).status, 200);
+  const tooLong = await options(post('/api/passkeys/options', { currentPassword: '😀'.repeat(256) }));
+  assert.deepEqual([tooLong.status, (await tooLong.json()).reason], [400, 'proof']);
+  assert.equal(calls, 1);
+});
+
 test('MAIR-811 options: no session, no API or a cross-site request never reaches the API', async () => {
   let called = false;
   global.fetch = async () => { called = true; return Response.json({}); };

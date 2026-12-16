@@ -111,6 +111,15 @@ test('mair-1318: the statement shows the status, rate, date, contact, contents a
   assert.doesNotMatch(html, /À compléter/);
 });
 
+test('mair-1318: a fractional rate is written in French and the audit names the tool the gate runs', () => {
+  process.env.LEGAL_CONFIG = JSON.stringify({ ...LEGAL, accessibility: { ...ACCESSIBILITY, rate: 78.5 } });
+  const html = render(AccessibilityStatementPage);
+  assert.ok(html.includes('78,5 % des critères'), html);
+  assert.ok(!html.includes('78.5 %'));
+  assert.ok(html.includes('outil axe-core, navigateur Chromium'));
+  assert.doesNotMatch(html, /Pa11y|Firefox/);
+});
+
 test('mair-1318: a fully compliant instance lists no inaccessible contents', () => {
   process.env.LEGAL_CONFIG = JSON.stringify({ accessibility: { ...ACCESSIBILITY, status: 'full', rate: 100 } });
   const html = render(AccessibilityStatementPage);
