@@ -3,7 +3,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { authApiOperations, authApiUrl, configuredAuthApiUrl } from "../../../../lib/auth-api";
 import { trustedClientIpHeaders } from "../../../../lib/trusted-client-ip";
 import { rejectUnsafeAuthRequest } from "../../../../lib/auth-request";
-import { PASSWORD_POLICY_MESSAGE } from "../../../../lib/password-recovery-validation";
+import { PASSWORD_POLICY_MESSAGE, PASSWORD_REUSED_MESSAGE } from "../../../../lib/password-recovery-validation";
+import { isPasswordReused } from "../../../../lib/auth-refusal";
 
 type ForceChangePasswordBody = {
   newPassword?: unknown;
@@ -92,6 +93,12 @@ export async function POST(request: NextRequest) {
       },
     );
     if (!upstreamResponse.ok) {
+      // MAIR-1417: a password used recently. The token is still valid (the cookie is kept, no restart of the
+      // sign-in): the agent stays on the screen and chooses another password.
+      if (await isPasswordReused(upstreamResponse)) {
+        return NextResponse.json({ message: PASSWORD_REUSED_MESSAGE }, { status: 409 });
+      }
+
       // 401: first-connection token unknown, expired or already used; 403: the account is past its first connection.
       const shouldRestartLogin =
         upstreamResponse.status === 401 || upstreamResponse.status === 403;

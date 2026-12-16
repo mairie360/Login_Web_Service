@@ -10,6 +10,9 @@ export const RESET_EXPIRED_MESSAGE = `${RESET_EXPIRED_TITLE} ${RESET_EXPIRED_DES
 export const RESET_DONE_TITLE = "Mot de passe modifié.";
 export const RESET_DONE_DESCRIPTION = "Vous pouvez vous connecter.";
 export const PASSWORD_REFUSED_TITLE = "Mot de passe refusé.";
+// MAIR-1417: the authentication API refuses a password the account used recently (its current one or one of the
+// last five) with a 409 `password_reused`; the agent stays on the screen and chooses another one.
+export const PASSWORD_REUSED_MESSAGE = "Ce mot de passe a déjà été utilisé, choisissez-en un nouveau.";
 // Field messages of the mock-up (F1, F2, F3, F4), shown under the field instead of a page alert.
 export const EMAIL_REQUIRED_MESSAGE = "Renseignez votre email professionnel.";
 export const EMAIL_INVALID_MESSAGE = "Saisissez une adresse e-mail valide, par exemple prenom.nom@mairie.fr.";

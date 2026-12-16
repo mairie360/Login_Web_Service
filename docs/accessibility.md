@@ -31,6 +31,7 @@ pages. They are not omitted UI routes or accessibility exemptions.
 | `/reset-password` | Initial form | Full-page scan with a synthetic token, no request sent |
 | `/mentions-legales` | Legal notice | Full-page scan of the `LEGAL_CONFIG`-less placeholder content |
 | `/confidentialite` | Privacy policy | Full-page scan of the `LEGAL_CONFIG`-less placeholder content |
+| `/accessibilite` | Accessibility statement | Full-page scan of the `LEGAL_CONFIG`-less statement (status « non conforme ») |
 
 Each scenario runs at desktop **1280×720**, **320×720**, native browser **200%
 zoom** at a 1280×720 physical viewport, and **320×720 with text spacing**. Each

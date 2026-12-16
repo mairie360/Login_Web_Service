@@ -4,8 +4,9 @@ import { rejectUnsafeAuthRequest } from "../../../../lib/auth-request";
 import { createAuthSessionResponse } from "../../../../lib/auth-session";
 import { authApiOperations, authApiUrl, configuredAuthApiUrl } from "../../../../lib/auth-api";
 import { readAuthApiSession } from "../../../../lib/auth-api-session";
-import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, PASSWORD_POLICY_MESSAGE, RESET_TOKEN_PATTERN, RESET_EXPIRED_MESSAGE } from "../../../../lib/password-recovery-validation";
+import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, PASSWORD_POLICY_MESSAGE, PASSWORD_REUSED_MESSAGE, RESET_TOKEN_PATTERN, RESET_EXPIRED_MESSAGE } from "../../../../lib/password-recovery-validation";
 import { trustedClientIpHeaders } from "../../../../lib/trusted-client-ip";
+import { isPasswordReused } from "../../../../lib/auth-refusal";
 
 /** `TwoFactorRequiredView` of the API: `2fa_required` (code to type) or `2fa_setup_required` (factor to enrol). */
 function secondFactorPending(body: unknown) {
@@ -25,7 +26,7 @@ export async function POST(request: NextRequest) {
   if (!RESET_TOKEN_PATTERN.test(token)) return reply(RESET_EXPIRED_MESSAGE, 400);
   const length = Array.from(newPassword).length;
   if (length < PASSWORD_MIN_LENGTH || length > PASSWORD_MAX_LENGTH) return reply(PASSWORD_POLICY_MESSAGE, 400);
-  if (!configuredAuthApiUrl() || (process.env.NODE_ENV === "production" && !process.env.COOKIE_DOMAIN?.trim())) return reply("Le service de récupération est indisponible.", 503);
+  if (!configuredAuthApiUrl()) return reply("Le service de récupération est indisponible.", 503);
   try {
     const upstream = await fetch(authApiUrl(authApiOperations.getResetPasswordUrl()), {
       method: "POST",
@@ -33,6 +34,8 @@ export async function POST(request: NextRequest) {
       body: JSON.stringify({ token, new_password: newPassword, device_info: (request.headers.get("user-agent") || "Navigateur inconnu").slice(0, 512) } satisfies ResetPasswordView),
       cache: "no-store", signal: AbortSignal.timeout(10_000),
     });
+    // MAIR-1417: a password used recently; the reset token is not spent, the agent chooses another password.
+    if (await isPasswordReused(upstream)) return reply(PASSWORD_REUSED_MESSAGE, 409);
     if (!upstream.ok) return reply(upstream.status === 401 || upstream.status === 403 ? RESET_EXPIRED_MESSAGE : upstream.status === 429 ? "Trop de demandes. Veuillez réessayer plus tard." : upstream.status === 400 ? PASSWORD_POLICY_MESSAGE : "Le mot de passe n’a pas pu être modifié. Veuillez réessayer.", upstream.status);
     let result: unknown;
     try { result = await upstream.json(); } catch { return reply("Le service a renvoyé une réponse invalide.", 502); }

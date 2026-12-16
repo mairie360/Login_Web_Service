@@ -149,7 +149,7 @@ async function withShortTimeouts(run) {
 }
 
 describe('POST /api/auth/login → POST /api/v1/auth/login', () => {
-  test('stores the Authorization access token in the shared cookie and sends a contract-valid LoginView', async () => {
+  test('MAIR-1287 stores the Authorization access token in a host-only cookie and sends a contract-valid LoginView', async () => {
     api.on('POST', LOGIN, sessionReply('access-token'));
 
     const response = await login.POST(loginRequest({ email: '  alice.dupont@mairie360.fr ', password: 'MotDePasse123', device_info: 'ignored' }, { cookie: 'accessToken=stale' }));
@@ -158,10 +158,10 @@ describe('POST /api/auth/login → POST /api/v1/auth/login', () => {
     assert.deepEqual(await response.json(), { success: true });
     const cookie = response.cookies.get('accessToken');
     assert.equal(cookie.value, 'access-token');
-    assert.deepEqual({ httpOnly: cookie.httpOnly, sameSite: cookie.sameSite, path: cookie.path, maxAge: cookie.maxAge, domain: cookie.domain }, { httpOnly: true, sameSite: 'strict', path: '/', maxAge: 3600, domain: COOKIE_DOMAIN });
+    assert.deepEqual({ httpOnly: cookie.httpOnly, sameSite: cookie.sameSite, path: cookie.path, maxAge: cookie.maxAge, domain: cookie.domain }, { httpOnly: true, sameSite: 'strict', path: '/', maxAge: 3600, domain: undefined });
     const refreshCookie = response.cookies.get('refreshToken');
     assert.deepEqual({ value: refreshCookie.value, httpOnly: refreshCookie.httpOnly, sameSite: refreshCookie.sameSite, path: refreshCookie.path, maxAge: refreshCookie.maxAge, domain: refreshCookie.domain }, {
-      value: 'refresh-token', httpOnly: true, sameSite: 'strict', path: '/api', maxAge: 2592000, domain: COOKIE_DOMAIN,
+      value: 'refresh-token', httpOnly: true, sameSite: 'strict', path: '/api', maxAge: 2592000, domain: undefined,
     });
     const [call] = api.calls(LOGIN, 'POST');
     assert.equal(api.requests.length, 1);
@@ -310,6 +310,18 @@ describe('POST /api/auth/force-change-password → POST /api/v1/auth/force_chang
       assert.equal(response.cookies.get('passwordChangeToken'), undefined);
     });
   }
+
+  // MAIR-1417: a password used recently is not a spent token: the cookie stays, no restart of the sign-in.
+  test('MAIR-1417 a reused password (409 password_reused) keeps the cookie and asks for another password', async () => {
+    api.on('POST', FORCE_CHANGE, apiError(409, 'password_reused: this password was used recently, choose a new one.'));
+
+    const response = await forceChangePasswordAlias.POST(changeRequest({ newPassword: 'nouveau-mot-de-passe' }, '00000000-0000-4000-8000-000000000001', 'http://localhost:5000/api/auth/force_change_password'));
+
+    assert.equal(response.status, 409);
+    assert.deepEqual(await response.json(), { message: 'Ce mot de passe a déjà été utilisé, choisissez-en un nouveau.' });
+    assert.equal(response.cookies.get('passwordChangeToken'), undefined);
+    assert.equal(response.headers.get('set-cookie'), null);
+  });
 
   test('an unexpected status gets a generic French message', async () => {
     api.on('POST', FORCE_CHANGE, { status: 409, raw: '', outOfContract: true });
@@ -479,6 +491,16 @@ describe('recovery handlers → published authentication API contract', () => {
     assert.equal(result.cookies.get('accessToken').value, 'reset-access-token');
     assert.equal(result.cookies.get('refreshToken').value, 'refresh-token');
     assert.equal(result.cookies.get('refreshToken').path, '/api');
+  });
+});
+
+describe('MAIR-1417 reset with a password used recently', () => {
+  test('the 409 password_reused of the API is a French message, no session and the link stays usable', async () => {
+    api.on('POST', '/api/v1/auth/reset_password', apiError(409, 'password_reused: this password was used recently, choose a new one.'));
+    const result = await requireTs('src/app/api/auth/reset-password/route.ts').POST(loginRequest({ token: '00000000-0000-4000-8000-000000000002', newPassword: 'Updated-password' }));
+    assert.equal(result.status, 409);
+    assert.deepEqual(await result.json(), { message: 'Ce mot de passe a déjà été utilisé, choisissez-en un nouveau.' });
+    assert.equal(result.headers.get('set-cookie'), null);
   });
 });
 

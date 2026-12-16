@@ -9,8 +9,9 @@
 # RFC 7638 thumbprint of the public key, claims { sub, role, exp, iss, aud }). Nothing is committed:
 # the repo is public, so a committed key or token would be valid anywhere it was reused.
 #
-# Exports JWT_PRIVATE_KEY (for the auth-api service only), JWT_PUBLIC_KEY and ACCESS_TOKEN (`sub=2`,
-# the user init-test.sql gives the Admin role, valid 4 hours), and defines sign_jwt. Needs openssl 3.
+# Exports JWT_PRIVATE_KEY (for the auth-api service only), JWT_PUBLIC_KEY, ACCESS_TOKEN (`sub=2`,
+# the user init-test.sql gives the Admin role, valid 4 hours) and TOTP_ENCRYPTION_KEY, and defines
+# sign_jwt. Needs openssl 3.
 
 if [ -z "${JWT_PRIVATE_KEY:-}" ] || [ -z "${JWT_PUBLIC_KEY:-}" ]; then
     JWT_PRIVATE_KEY="$(openssl genpkey -algorithm ed25519 2>/dev/null)" || return 1
@@ -63,3 +64,10 @@ sign_jwt() {
 
 ACCESS_TOKEN="$(sign_jwt 2 user 14400)" || return 1
 export ACCESS_TOKEN
+
+# Key sealing the authenticator (TOTP) secrets of the run (base64 of 32 random bytes): the API of the
+# e2e stack and the service that seals the secrets of its second-factor accounts share it.
+if [ -z "${TOTP_ENCRYPTION_KEY:-}" ]; then
+    TOTP_ENCRYPTION_KEY="$(openssl rand -base64 32)" || return 1
+fi
+export TOTP_ENCRYPTION_KEY
