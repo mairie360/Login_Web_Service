@@ -50,6 +50,8 @@ const front = spawn(process.execPath, ['server.js'], {
     COOKIE_DOMAIN: '127.0.0.1',
     // Reserved destination after a sign-in: the comparison never completes one.
     DASHBOARD_FRONT_URL: 'http://dashboard.invalid/',
+    // MAIR-1463: the comparison shows every feature, like the other local and test stacks.
+    FEATURE_FLAGS: '*',
     TZ: process.env.TZ ?? 'Europe/Paris',
   },
 });

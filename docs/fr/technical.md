@@ -99,8 +99,18 @@ Les valeurs ci-dessous sont des exemples locaux ou des comportements expliciteme
 | `DASHBOARD_FRONT_URL` | — | Destination par défaut si `redirect` est absent ou invalide. Nécessaire sauf retour explicite autorisé. |
 | `PROJECT_FRONT_URL` | — | Origine Projects autorisée pour un `redirect` explicite ; ce n’est plus le repli. |
 | `*_FRONT_URL` | — | Origines publiques des fronts acceptées pour `redirect`, lues à l’exécution côté serveur. |
+| `FEATURE_FLAGS` | `*` dans toutes les stacks locales et de test | Drapeaux de fonctionnalité de l’instance (MAIR-1463), lus par le serveur à chaque requête : noms séparés par des virgules, ou `*` pour toutes. Absente ou vide, toute fonctionnalité est désactivée. Jamais une variable `NEXT_PUBLIC_*` : l’image est promue sans reconstruction. |
 
 Dans un conteneur, `localhost` désigne le conteneur lui-même. Utiliser le nom DNS du service de l’API sur le réseau Docker (`http://auth-api:3000` dans les fichiers Compose de ce dépôt) ou une adresse hôte joignable.
+
+## Drapeaux de fonctionnalité (MAIR-1463)
+
+Une fonctionnalité est livrée désactivée tant que la recette ne l’a pas validée (épopée MAIR-1457). Les drapeaux de l’instance viennent de `FEATURE_FLAGS`, que le chart Helm de Deploiment injecte dans chaque front (`*` en dev et en staging, la liste validée en prod) ; les stacks docker compose de ce dépôt fixent `*`. Un nom de drapeau est en minuscules kebab-case, nommé d’après la fonctionnalité (`magic-link`), jamais un numéro de ticket, et déclaré dans `features.yaml` de Deploiment ; une entrée invalide est ignorée avec un avertissement, un nom qu’aucun code ne vérifie n’active rien.
+
+- `src/lib/feature-flags.ts` : `parseFeatureFlags`, `readFeatureFlags` (l’environnement du serveur, à chaque requête), `isFeatureEnabled`, et la forme sérialisable `{ all, names }`.
+- Le layout racine lit les drapeaux côté serveur et les transmet à `FeatureFlagsProvider` (`src/components/FeatureFlagsProvider`, avec `useFeature(name)`) ; le layout lui-même (pied de page) peut tester `isFeatureEnabled` directement.
+- Un bouton, un lien ou un bloc : l’envelopper dans `<Feature name="…">` (`src/components/Feature`, `fallback` facultatif). Une fonctionnalité désactivée ne laisse rien dans le DOM ; envelopper tout le `li` ou la région, pour ne laisser ni élément de liste ni repère vide.
+- Une page : appeler `requireFeature('…')` (`src/lib/require-feature.ts`) en premier dans son composant serveur : un accès direct répond la 404 de Next. Les routes de l’API d’authentification d’une fonctionnalité désactivée répondent 404 côté API.
 
 ## Routes et contrat de données
 

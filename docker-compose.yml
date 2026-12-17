@@ -163,6 +163,8 @@ services:
       <<: *common-env
       PORT: 3000
       AUTH_API_URL: http://auth-api:3000
+      # MAIR-1463: every feature is enabled in the local and test stacks (`*`); unset, every feature is disabled.
+      FEATURE_FLAGS: "*"
       DASHBOARD_FRONT_URL: ${DASHBOARD_FRONT_URL}
       PROJECT_FRONT_URL: ${PROJECT_FRONT_URL}
       # Force React/Vite à surveiller les fichiers correctement dans Docker
