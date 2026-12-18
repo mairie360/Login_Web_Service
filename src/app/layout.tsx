@@ -9,6 +9,8 @@ import { Footer, PublicBackdrop } from "@mairie360/lib-components/shell";
 import { ACCESSIBILITY_STATEMENT_PATH, LEGAL_NOTICE_PATH, PRIVACY_POLICY_PATH, readLegalConfig } from "../lib/legal-config";
 import { brandLine } from "../lib/brand-line";
 import { InstanceBrandProvider } from "../lib/instance-brand";
+import { readFeatureFlags } from "../lib/feature-flags";
+import { FeatureFlagsProvider } from "../components/FeatureFlagsProvider";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 
@@ -39,6 +41,9 @@ export default async function RootLayout({
   // MAIR-1102: the commune named in the card comes from the instance configuration (LEGAL_CONFIG), never the code.
   const legal = readLegalConfig();
   const brand = brandLine(legal.mairie.name);
+  // MAIR-1463: the feature flags of the instance, read on the server at every request (FEATURE_FLAGS, never
+  // NEXT_PUBLIC_*: the image is promoted without a rebuild) and handed to the client components.
+  const featureFlags = readFeatureFlags();
   return (
     <html lang="fr" data-theme="light" data-density={appearance?.density ?? "normal"}>
       {/* MAIR-1261 (artifact): the page is a full-height column, so the footer stays visible at the bottom of the screen. */}
@@ -48,7 +53,9 @@ export default async function RootLayout({
         <a href="#login-content" className="app-skip-link">Aller au contenu</a>
         <main id="login-content" tabIndex={-1} className="login-page relative z-[1] flex flex-1 items-center justify-center">
           <InstanceProvider role="Guest" timeZone={timeZone} appearance={appearance} appearanceCookieDomain={process.env.COOKIE_DOMAIN}>
-            <InstanceBrandProvider line={brand}>{children}</InstanceBrandProvider>
+            <FeatureFlagsProvider flags={featureFlags}>
+              <InstanceBrandProvider line={brand}>{children}</InstanceBrandProvider>
+            </FeatureFlagsProvider>
           </InstanceProvider>
         </main>
         {/* Every page links to the legal notice, the accessibility statement (with its status) and the privacy policy. */}

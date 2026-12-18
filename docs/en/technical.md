@@ -99,8 +99,18 @@ Values below are local examples or explicitly described behavior, not production
 | `DASHBOARD_FRONT_URL` | — | Default destination when `redirect` is absent or invalid. Required unless an explicit allowed return URL is supplied. |
 | `PROJECT_FRONT_URL` | — | Projects origin allowed for an explicit `redirect`; no longer the default. |
 | `*_FRONT_URL` | — | Runtime-configured public front origins accepted for the `redirect` destination; these values are read on the server, not sent to the browser. |
+| `FEATURE_FLAGS` | `*` in every local and test stack | Feature flags of the instance (MAIR-1463), read by the server at each request: comma-separated flag names, or `*` for every flag. Unset or empty, every feature is disabled. Never a `NEXT_PUBLIC_*` variable: the image is promoted without a rebuild. |
 
 Inside a container, `localhost` refers to that container. Use the DNS name of the API service on the Docker network (`http://auth-api:3000` in the Compose files of this repository) or a reachable host address.
+
+## Feature flags (MAIR-1463)
+
+A feature is shipped disabled until the recette validates it (epic MAIR-1457). The flags of the instance come from `FEATURE_FLAGS`, which the Helm chart of Deploiment injects into every front (`*` in dev and staging, the validated list in prod); the docker compose stacks of this repository set `*`. A flag name is lowercase kebab-case named after the feature (`magic-link`), never a ticket number, and is declared in Deploiment's `features.yaml`; an invalid entry is ignored with a warning, a name no code checks enables nothing.
+
+- `src/lib/feature-flags.ts`: `parseFeatureFlags`, `readFeatureFlags` (the server environment, at each request), `isFeatureEnabled`, and the serializable shape `{ all, names }`.
+- The root layout reads the flags on the server and hands them to `FeatureFlagsProvider` (`src/components/FeatureFlagsProvider`, also `useFeature(name)`); the layout itself (footer) can test `isFeatureEnabled` directly.
+- A button, a link or a block: wrap it in `<Feature name="…">` (`src/components/Feature`, optional `fallback`). A disabled feature leaves nothing in the DOM; wrap the whole `li` or region so no empty list item or landmark is left.
+- A page: call `requireFeature('…')` (`src/lib/require-feature.ts`) first in its server component: a direct access answers Next's 404. The routes of the authentication API behind a disabled feature answer 404 on the API side.
 
 ## Routes and data contract
 
