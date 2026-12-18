@@ -284,6 +284,26 @@
         ],
         "type": "object"
       },
+      "PasskeyReverificationView": {
+        "properties": {
+          "code": {
+            "maxLength": 32,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "current_password": {
+            "maxLength": 255,
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
       "PasskeySetupCompletedView": {
         "properties": {
           "refresh_token": {
@@ -448,6 +468,53 @@
         ],
         "type": "object"
       },
+      "SessionExchangeRequestView": {
+        "properties": {
+          "code": {
+            "maxLength": 512,
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "type": "object"
+      },
+      "SessionHandoffRequestView": {
+        "properties": {
+          "device_info": {
+            "maxLength": 512,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "refresh_token": {
+            "maxLength": 512,
+            "type": "string"
+          }
+        },
+        "required": [
+          "refresh_token"
+        ],
+        "type": "object"
+      },
+      "SessionHandoffView": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "expires_in": {
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "code",
+          "expires_in"
+        ],
+        "type": "object"
+      },
       "SetupCompletedView": {
         "properties": {
           "backup_codes": {
@@ -559,8 +626,8 @@
   },
   "info": {
     "title": "@mairie360/auth-api-openapi",
-    "version": "0.0.0-dev-6743092",
-    "x-source-package": "@mairie360/auth-api-openapi@0.0.0-dev-6743092"
+    "version": "1.1.0-dev.41",
+    "x-source-package": "@mairie360/auth-api-openapi@1.1.0-dev.41"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -922,6 +989,62 @@
         }
       }
     },
+    "/api/v1/auth/session/exchange": {
+      "post": {
+        "operationId": "sessionExchange",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SessionExchangeRequestView"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "2XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefreshResponseView"
+                }
+              }
+            },
+            "description": "Succès (seul statut typé par orval)"
+          }
+        }
+      }
+    },
+    "/api/v1/auth/session/handoff": {
+      "post": {
+        "operationId": "sessionHandoff",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SessionHandoffRequestView"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "2XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionHandoffView"
+                }
+              }
+            },
+            "description": "Succès (seul statut typé par orval)"
+          }
+        }
+      }
+    },
     "/api/v1/sessions/refresh": {
       "post": {
         "operationId": "refresh",
@@ -982,6 +1105,16 @@
       "post": {
         "operationId": "passkeyRegisterOptions",
         "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasskeyReverificationView"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "2XX": {
             "content": {

@@ -50,7 +50,7 @@ Suites:
 
 ### OpenAPI contract
 
-The only contract is **the authentication API's, as published in `@mairie360/auth-api-openapi`**, pinned to an exact version in `package.json`: a release `X.Y.Z`, or the `0.0.0-dev-<sha7>` package the CICD publishes for each commit of the API's `main`, or, once that commit is released on staging, its `0.0.0-staging.<sha7>` package (`scripts/contract-version.mjs` is the policy; ranges are refused). Never copy it from a checkout of the API: the local `APIs/Auth_API` can be ahead of what is published. The package is orval output (`endpoints/authAPIMairie360.ts` + `model/*.ts`, no `openapi.json`, and its `main` points to a missing `index.ts`), so:
+The only contract is **the authentication API's, as published in `@mairie360/auth-api-openapi`**, pinned to an exact version in `package.json`: a release `X.Y.Z`, or the `0.0.0-dev-<sha7>` package the CICD publishes for each commit of the API's `main`, or, once that commit is released on staging, its `0.0.0-staging.<sha7>` package, or the `X.Y.Z-dev.N` / `X.Y.Z-rc.N` packages of CICD v6 (`scripts/contract-version.mjs` is the policy; ranges are refused). Never copy it from a checkout of the API: the local `APIs/Auth_API` can be ahead of what is published. The package is orval output (`endpoints/authAPIMairie360.ts` + `model/*.ts`, no `openapi.json`, and its `main` points to a missing `index.ts`), so:
 
 A pull request may also pin `0.0.0-pr-<n>-<sha7>`, the preview the CICD publishes for an open pull request of the API (MAIR-1244), to test a contract change before the API merges it; the `contract_pins` check of mairie360/CICD fails until it is replaced by the `0.0.0-dev-<sha7>` of the merge commit.
 
