@@ -27,6 +27,9 @@ test('the reusable frontend workflow receives only its declared named secrets', 
   assert.deepEqual(mappings.map(([, name, source]) => [name, source]), [
     ['CODECOV_TOKEN', 'CODECOV_TOKEN'],
     ['N8N_WEBHOOK_SECRET', 'N8N_WEBHOOK_SECRET'],
+    // MAIR-1374: the AI part of the dev RGAA check.
+    ['ANTHROPIC_REVIEW_API_KEY', 'ANTHROPIC_REVIEW_API_KEY'],
+    ['ANTHROPIC_WORKSPACE_ID', 'ANTHROPIC_WORKSPACE_ID'],
   ]);
   assert.doesNotMatch(workflow, /semgrep_fail_on_findings:\s*false|semgrep_config:|continue-on-error:/);
 });
