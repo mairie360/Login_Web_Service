@@ -54,7 +54,7 @@ jobs:
       contents: read
       packages: write
       actions: read
-    uses: mairie360/CICD/.github/workflows/promote-staging.yml@d55876a9e1e22411e3e417c277b4f264011b2274 # v6.6.0
+    uses: mairie360/CICD/.github/workflows/promote-staging.yml@6fe39109bc91c98603a26e16c0fb083482428e57 # v6.6.0
     with:
       stack: fronts
       package_name: login-front
@@ -70,7 +70,7 @@ jobs:
       contents: write
       packages: write
       actions: read
-    uses: mairie360/CICD/.github/workflows/promote-prod.yml@d55876a9e1e22411e3e417c277b4f264011b2274 # v6.6.0
+    uses: mairie360/CICD/.github/workflows/promote-prod.yml@6fe39109bc91c98603a26e16c0fb083482428e57 # v6.6.0
     with:
       stack: fronts
       package_name: login-front
