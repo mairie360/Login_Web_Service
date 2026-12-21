@@ -55,6 +55,15 @@ test('the contract version policy accepts releases, dev and staging packages', a
   }
 });
 
+test('the contract version policy accepts the numbered dev and rc packages of CICD v6', async () => {
+  const { isAcceptedContractVersion } = await import('../scripts/contract-version.mjs');
+  assert.equal(isAcceptedContractVersion('1.1.0-dev.41'), true);
+  assert.equal(isAcceptedContractVersion('1.1.0-rc.3'), true);
+  for (const rejected of ['1.1.0-dev', '1.1.0-dev.', '1.1.0-dev.x', '1.1-dev.41', '^1.1.0-dev.41', '1.1.0-beta.1', '1.1.0-dev.41.2']) {
+    assert.equal(isAcceptedContractVersion(rejected), false, rejected);
+  }
+});
+
 test('MAIR-1244 the contract version policy accepts the preview of an API pull request', async () => {
   const { isAcceptedContractVersion } = await import('../scripts/contract-version.mjs');
   assert.equal(isAcceptedContractVersion('0.0.0-pr-42-138dc8e'), true);
