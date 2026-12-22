@@ -40,6 +40,10 @@
       "postcss": "^8.5.23",
       "sharp": "^0.35.5"
     },
+    "test-exclude": {
+      "glob": "^14.0.8",
+      "minimatch": "^11.0.8"
+    },
     "zod": "$zod"
   },
   "devDependencies": {
