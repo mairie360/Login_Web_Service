@@ -2,7 +2,7 @@
 
 ## UI partagée 2.9.0 — MAIR-1261
 
-Le front épingle `@mairie360/lib-components@3.0.2` (entrées 3.0.0, 3.0.1 et 3.0.2 de `tests/fixtures/shared-ui-releases.json` ; la 3.0.2 signale les violations de CSP par la seule Reporting API ; la 3.0.1 donne au titre de page son interligne sans `!important`, pour que l’espacement de texte de l’utilisateur s’applique, RGAA 10.12). La version 3 garde les cookies de session sur l’hôte de Login et les transmet par `/api/auth/handoff` (MAIR-1287), se passe de tout attribut `style` et signale les violations de la CSP (MAIR-1307) : la boîte d’un champ porte la couleur du texte, l’input en hérite.
+Le front épingle `@mairie360/lib-components@3.1.2` (entrées 3.0.0 à 3.1.2 de `tests/fixtures/shared-ui-releases.json` ; la 3.1.2 rend `DropdownMenu` utilisable au clavier, que Login n’affiche pas, MAIR-1506 ; la 3.0.2 signale les violations de CSP par la seule Reporting API ; la 3.0.1 donne au titre de page son interligne sans `!important`, pour que l’espacement de texte de l’utilisateur s’applique, RGAA 10.12). La version 3 garde les cookies de session sur l’hôte de Login et les transmet par `/api/auth/handoff` (MAIR-1287), se passe de tout attribut `style` et signale les violations de la CSP (MAIR-1307) : la boîte d’un champ porte la couleur du texte, l’input en hérite.
 
 Le front épingle `@mairie360/lib-components@2.9.0` (entrées 2.8.0 et 2.9.0 ajoutées à `tests/fixtures/shared-ui-releases.json`). Les changements 2.7 → 2.9 ne touchent aucun composant rendu par Login, hormis le `municipal-theme.css` partagé. Les routes de connexion et de changement forcé renvoient désormais une `description` à côté de `message` pour une connexion refusée (401) et un nouveau mot de passe refusé (400) ; `use-login-form.ts` l’affiche en seconde ligne de l’`ErrorAlert`.
 
@@ -32,7 +32,7 @@ peut être résolue. La variable existante `DASHBOARD_FRONT_URL` doit être four
 
 ## Architecture et traitement des requêtes
 
-Application Next.js 16.4.3, React 19 et TypeScript utilisant l’App Router. Le navigateur appelle des routes de même origine ; le serveur Next.js appelle directement l’**API d’authentification** (`Auth_API`). Il n’y a pas de BFF entre les deux.
+Application Next.js 16.4.5, React 19 et TypeScript utilisant l’App Router. Le navigateur appelle des routes de même origine ; le serveur Next.js appelle directement l’**API d’authentification** (`Auth_API`). Il n’y a pas de BFF entre les deux.
 
 ```mermaid
 flowchart LR

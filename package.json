@@ -27,9 +27,9 @@
   },
   "dependencies": {
     "@mairie360/auth-api-openapi": "1.1.0-dev.41",
-    "@mairie360/lib-components": "3.1.1",
+    "@mairie360/lib-components": "3.1.2",
     "lucide-react": "1.46.0",
-    "next": "16.4.3",
+    "next": "16.4.5",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
@@ -56,7 +56,7 @@
     "braces": "file:./vendor/braces",
     "c8": "12.0.0",
     "eslint": "^9",
-    "eslint-config-next": "16.4.3",
+    "eslint-config-next": "16.4.5",
     "jest-axe": "11.0.0",
     "jsdom": "31.0.1",
     "playwright-core": "1.64.1",

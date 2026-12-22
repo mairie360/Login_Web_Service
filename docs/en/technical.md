@@ -2,7 +2,7 @@
 
 ## Shared UI 2.9.0 — MAIR-1261
 
-The front pins `@mairie360/lib-components@3.0.2` (entries 3.0.0, 3.0.1 and 3.0.2 in `tests/fixtures/shared-ui-releases.json`; 3.0.2 reports CSP violations through the Reporting API only; 3.0.1 gives the page title its line height without `!important`, so a user's text spacing applies, RGAA 10.12). Version 3 keeps the session cookies on the Login host and hands them over through `/api/auth/handoff` (MAIR-1287), styles without any `style` attribute and reports CSP violations (MAIR-1307): the control box of a field carries its text colour, the input inherits it.
+The front pins `@mairie360/lib-components@3.1.2` (entries 3.0.0 to 3.1.2 in `tests/fixtures/shared-ui-releases.json`; 3.1.2 makes `DropdownMenu` usable from the keyboard, which Login does not render, MAIR-1506; 3.0.2 reports CSP violations through the Reporting API only; 3.0.1 gives the page title its line height without `!important`, so a user's text spacing applies, RGAA 10.12). Version 3 keeps the session cookies on the Login host and hands them over through `/api/auth/handoff` (MAIR-1287), styles without any `style` attribute and reports CSP violations (MAIR-1307): the control box of a field carries its text colour, the input inherits it.
 
 The front pins `@mairie360/lib-components@2.9.0` (entries 2.8.0 and 2.9.0 added to `tests/fixtures/shared-ui-releases.json`). The 2.7 → 2.9 changes touch none of the components Login renders, except the shared `municipal-theme.css`. The login and force-change routes now answer a `description` next to `message` for a refused sign-in (401) and a refused new password (400); `use-login-form.ts` shows it as the second line of the `ErrorAlert`.
 
@@ -32,7 +32,7 @@ in each environment; no BFF/API contract or secret is added.
 
 ## Architecture and request handling
 
-Next.js 16.4.3, React 19 and TypeScript application using the App Router. The browser calls same-origin routes; the Next.js server calls the **authentication API** (`Auth_API`) directly. There is no BFF between them.
+Next.js 16.4.5, React 19 and TypeScript application using the App Router. The browser calls same-origin routes; the Next.js server calls the **authentication API** (`Auth_API`) directly. There is no BFF between them.
 
 ```mermaid
 flowchart LR
