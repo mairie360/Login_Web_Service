@@ -32,7 +32,7 @@ peut être résolue. La variable existante `DASHBOARD_FRONT_URL` doit être four
 
 ## Architecture et traitement des requêtes
 
-Application Next.js 16.4.3, React 19 et TypeScript utilisant l’App Router. Le navigateur appelle des routes de même origine ; le serveur Next.js appelle directement l’**API d’authentification** (`Auth_API`). Il n’y a pas de BFF entre les deux.
+Application Next.js 16.4.5, React 19 et TypeScript utilisant l’App Router. Le navigateur appelle des routes de même origine ; le serveur Next.js appelle directement l’**API d’authentification** (`Auth_API`). Il n’y a pas de BFF entre les deux.
 
 ```mermaid
 flowchart LR

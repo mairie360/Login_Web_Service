@@ -32,7 +32,7 @@ in each environment; no BFF/API contract or secret is added.
 
 ## Architecture and request handling
 
-Next.js 16.4.3, React 19 and TypeScript application using the App Router. The browser calls same-origin routes; the Next.js server calls the **authentication API** (`Auth_API`) directly. There is no BFF between them.
+Next.js 16.4.5, React 19 and TypeScript application using the App Router. The browser calls same-origin routes; the Next.js server calls the **authentication API** (`Auth_API`) directly. There is no BFF between them.
 
 ```mermaid
 flowchart LR
