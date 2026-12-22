@@ -308,3 +308,28 @@ test('GHSA-mrwp-f3q8-3g9p: the lock resolves follow-redirects to a patched relea
   }
 });
 
+
+test('MAIR-1510: the lock resolves axios, semver, vite and cross-spawn to patched releases', () => {
+  // First patched release of each major line in the lock.
+  const patched = {
+    axios: ['1.21.0'], // GHSA-6746-99mh-37fc, production (through @mairie360/auth-api-openapi)
+    semver: ['6.3.2', '7.8.6'], // GHSA-rfgr-cjwv-66j6, 7.x in production (through next > sharp)
+    vite: ['8.3.7'], // GHSA-p4f5-76q4-ffq7
+    'cross-spawn': ['7.1.1'], // GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh, GHSA-w3gc-668g-rf8f
+  };
+  const parse = (version) => version.split('.').map(Number);
+  const isPatched = (version, floors) => {
+    const [major, minor, patch] = parse(version);
+    const floor = floors.map(parse).find(([line]) => line === major);
+    if (!floor) return major > Math.max(...floors.map((value) => parse(value)[0]));
+    return minor > floor[1] || (minor === floor[1] && patch >= floor[2]);
+  };
+  const { packages } = JSON.parse(read('package-lock.json'));
+  const vulnerable = [];
+  for (const [name, floors] of Object.entries(patched)) {
+    const copies = Object.entries(packages).filter(([path]) => path.endsWith(`node_modules/${name}`));
+    assert.ok(copies.length > 0, `${name} is in the lock`);
+    for (const [path, { version }] of copies) if (!isPatched(version, floors)) vulnerable.push(`${path} ${version}`);
+  }
+  assert.deepEqual(vulnerable, []);
+});
