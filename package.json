@@ -27,7 +27,7 @@
   },
   "dependencies": {
     "@mairie360/auth-api-openapi": "1.1.0-dev.41",
-    "@mairie360/lib-components": "3.1.0",
+    "@mairie360/lib-components": "3.1.1",
     "lucide-react": "1.46.0",
     "next": "16.4.3",
     "react": "^19.0.0",
