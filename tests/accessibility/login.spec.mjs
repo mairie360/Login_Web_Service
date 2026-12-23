@@ -172,6 +172,8 @@ for (const mode of modes) {
     test('MAIR-1512 e-mail confirmation: a used link leaves the sign-in link only', async ({ page, frontend }, info) => {
       await responses(page, frontend.origin, '/api/auth/confirm-email', [{ status: 401 }]);
       await page.goto(`${frontend.origin}/confirm-email?token=00000000-0000-4000-8000-000000000003`);
+      // The token leaves the URL once the page is hydrated: a click before that is lost.
+      await expect(page).toHaveURL(`${frontend.origin}/confirm-email`);
       await page.getByRole('button', { name: 'Confirmer l’adresse' }).click();
       const alert = page.getByRole('main').getByRole('alert');
       await expect(alert).toContainText('Lien expiré ou déjà utilisé.');
