@@ -12,6 +12,7 @@ import RootLayout from '@/app/layout';
 import Home from '@/app/page';
 import ForgotPasswordPage, { metadata as forgotMetadata } from '@/app/forgot-password/page';
 import ResetPasswordPage, { metadata as resetMetadata } from '@/app/reset-password/page';
+import ConfirmEmailPage from '@/app/confirm-email/page';
 import RecoveryLayout from '@/components/RecoveryLayout';
 
 beforeEach(() => {
@@ -40,6 +41,16 @@ it('recovery pages validate destinations and reject repeated token parameters', 
   expect(repeated.props.redirectUrl).toBe('https://dashboard.mairie.test/');
   expect(forgotMetadata.referrer).toBe('no-referrer');
   expect(resetMetadata.robots).toEqual({ index: false, follow: false });
+});
+it('MAIR-1512 the server renders the confirm button for one token and the incomplete link message otherwise', async () => {
+  const html = async token => renderToStaticMarkup(await ConfirmEmailPage({ searchParams: Promise.resolve({ token }) }));
+  const token = '00000000-0000-4000-8000-000000000003';
+  expect(await html(token)).toContain('Confirmer l’adresse</');
+  for (const refused of [undefined, 'not-a-token', [token, token]]) {
+    const page = await html(refused);
+    expect(page).toContain('Lien incomplet.');
+    expect(page).not.toContain('Confirmer l’adresse</');
+  }
 });
 it('the server layout uses validated public appearance cookies and preserves the standalone content', async () => {
   vi.stubEnv('INSTANCE_TIMEZONE', 'Indian/Reunion');

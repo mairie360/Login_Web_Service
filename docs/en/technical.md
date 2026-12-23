@@ -48,6 +48,19 @@ A password reset on an account that has, or must enrol, a second factor is answe
 
 A new password used recently (the current one or one of the last five) is refused by the API with `409 text/plain` `password_reused: …` on `force_change_password` and `reset_password` (MAIR-1417). `/api/auth/force-change-password` and `/api/auth/reset-password` answer `409 { message: "Ce mot de passe a déjà été utilisé, choisissez-en un nouveau." }`: the one-time token is not spent, so the `passwordChangeToken` cookie is kept, no `restartLogin` is sent and the reset link stays usable. Both screens show that message alone and keep the input; another `409` keeps the generic message.
 
+The link of an e-mail address change (`<PUBLIC_URL>/confirm-email?token=<token>`, sent by the business API when the agent asks for a new address in Settings) opens `/confirm-email` (MAIR-1512). Opening it sends nothing: the token works once and mail scanners open links, so only the button calls `POST /api/auth/confirm-email`, which forwards `{ token }` to `POST /api/v1/auth/confirm_email`. No session is needed, opened or closed, and no cookie is touched. The API refuses in `text/plain`; the route keeps its status and the page shows its own message (`src/lib/email-confirmation.ts`):
+
+| Answer | What the page shows | Confirm again |
+| --- | --- | --- |
+| 200 | the new address is the sign-in address, link to the sign-in | no |
+| no or malformed token | incomplete link, open the e-mailed link again (also after a reload: the token leaves the address bar) | no |
+| 400, 401 | link expired or already used, sign in with the new address or ask again in Settings | no |
+| 409 | the address was taken by another account meanwhile, ask for another one in Settings | no |
+| 429 | too many attempts, with the `Retry-After` delay; this attempt does not spend the link | yes |
+| 5xx, timeout, network | the confirmation did not go through | yes |
+
+The API spends the token before it writes the address: after a 5xx or a timeout, a second attempt can answer 401 although the address was changed, or although it was not. A 429 can follow such a failure too. That is why none of these messages says that the address or the link is untouched. The page and its answers are `no-store` and `no-referrer`, like the password reset.
+
 The generic proxy reads the versioned OpenAPI contract and only relays the probes of the API (`/health`, `/ready`, see below). It filters transport headers, disables caching and does not follow redirects. Its timeout is 15 seconds.
 
 ## Data and persistence
@@ -148,9 +161,11 @@ The browser never reaches these operations directly, except the two probes. Ever
 | Page | Source |
 | --- | --- |
 | `/` | [src/app/page.tsx](../../src/app/page.tsx) |
+| `/confirm-email` | [src/app/confirm-email/page.tsx](../../src/app/confirm-email/page.tsx) |
 
 | Method | Local route | Source |
 | --- | --- | --- |
+| POST | `/api/auth/confirm-email` | [src/app/api/auth/confirm-email/route.ts](../../src/app/api/auth/confirm-email/route.ts) |
 | POST | `/api/auth/force-change-password` | [src/app/api/auth/force-change-password/route.ts](../../src/app/api/auth/force-change-password/route.ts) |
 | POST | `/api/auth/force_change_password` | [src/app/api/auth/force_change_password/route.ts](../../src/app/api/auth/force_change_password/route.ts) |
 | POST | `/api/auth/login` | [src/app/api/auth/login/route.ts](../../src/app/api/auth/login/route.ts) |
@@ -260,7 +275,7 @@ root, the lib font and the field height on the sign-in, forgotten and reset pass
 ### End-to-end journeys (MAIR-603)
 
 `./e2e_test.sh` starts `docker-compose-e2e.yml` (the performance stack with a Playwright runner in
-place of k6) and runs the journeys of `e2e/` on the real authentication API: sign-in of a returning agent and redirection to the requested front, first sign-in asking for a new password, refusal of wrong credentials and of a sign-in posted from another site, renewal then closing of the session at the API, and a relay that only serves the probes; then a forgotten password reset from the e-mailed link, sign-ins with an authenticator code and with a backup code (a spent code refused, five wrong codes ending the login session), a passkey created after a password sign-in then used alone (Chromium virtual authenticator), and a pending security alert shown then acknowledged. The stack adds a fake Resend (WireMock, `e2e/fake-resend/`) whose journal holds the reset link, seeds these accounts with `e2e/seed/init-e2e.sql` (passkeys accepted by the policy) and seals their authenticator secret at start-up with the run's `TOTP_ENCRYPTION_KEY` (`e2e/seed/seal-totp.mjs`, `stack_secrets.sh`). The API's rate limit stays off, so its `429` is covered by the route and component tests only. The prod promotion runs the same script on
+place of k6) and runs the journeys of `e2e/` on the real authentication API: sign-in of a returning agent and redirection to the requested front, first sign-in asking for a new password, refusal of wrong credentials and of a sign-in posted from another site, renewal then closing of the session at the API, and a relay that only serves the probes; then a forgotten password reset from the e-mailed link, sign-ins with an authenticator code and with a backup code (a spent code refused, five wrong codes ending the login session), a passkey created after a password sign-in then used alone (Chromium virtual authenticator), a pending security alert shown then acknowledged, and a new e-mail address confirmed from its link (spent once, refused when another account holds the address). The business API, which records the address changes, is not in the stack: `email-changes` writes them in Redis the way it does (`e2e/seed/email-changes.sh`). The stack adds a fake Resend (WireMock, `e2e/fake-resend/`) whose journal holds the reset link, seeds these accounts with `e2e/seed/init-e2e.sql` (passkeys accepted by the policy) and seals their authenticator secret at start-up with the run's `TOTP_ENCRYPTION_KEY` (`e2e/seed/seal-totp.mjs`, `stack_secrets.sh`). The API's rate limit stays off, so its `429` is covered by the route and component tests only. The prod promotion runs the same script on
 the verified `staging-<sha>` image (`e2e_tests` job, mairie360/CICD `actions/e2e/fronts`,
 MAIR-602) and blocks the release when a journey fails or when the folder is missing. The report
 (HTML, traces and videos of the failed journeys) is kept in `e2e-report/`. For local iterations,

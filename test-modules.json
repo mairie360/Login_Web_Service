@@ -34,14 +34,14 @@
       }
     },
     "recovery": {
-      "description": "Forgotten password and password reset",
+      "description": "Links received by e-mail: forgotten password, password reset and e-mail change confirmation",
       "owns": [
-        "^/(forgot-password|reset-password)(\\?.*)?$",
-        "^/api/auth/(forgot-password|reset-password)(\\?.*)?$"
+        "^/(forgot-password|reset-password|confirm-email)(\\?.*)?$",
+        "^/api/auth/(forgot-password|reset-password|confirm-email)(\\?.*)?$"
       ],
       "zap": {
         "entry": "/forgot-password",
-        "seeds": ["/forgot-password", "/reset-password?token=invalid-scan-token"]
+        "seeds": ["/forgot-password", "/reset-password?token=invalid-scan-token", "/confirm-email?token=invalid-scan-token"]
       },
       "k6": {
         "reads": [
@@ -58,6 +58,13 @@
             "path": "/reset-password?token=invalid-load-test-token",
             "check": "page /reset-password 200",
             "contains": "Demander un nouveau lien"
+          },
+          {
+            "group": "pages",
+            "endpoint": "page",
+            "path": "/confirm-email?token=invalid-load-test-token",
+            "check": "page /confirm-email 200",
+            "contains": "Lien incomplet."
           }
         ],
         "writes": false

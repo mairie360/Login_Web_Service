@@ -494,6 +494,27 @@ describe('recovery handlers → published authentication API contract', () => {
   });
 });
 
+describe('MAIR-1512 e-mail change confirmation → published authentication API contract', () => {
+  const token = '00000000-0000-4000-8000-000000000003';
+  const confirm = () => requireTs('src/app/api/auth/confirm-email/route.ts').POST(loginRequest({ token }));
+  test('the token goes to confirm_email and the empty 200 is a success without a cookie', async () => {
+    api.on('POST', '/api/v1/auth/confirm_email', { status: 200 });
+    const result = await confirm();
+    assert.equal(result.status, 200);
+    assert.deepEqual(await result.json(), { success: true });
+    assert.equal(result.headers.get('set-cookie'), null);
+    assert.deepEqual(api.calls('/api/v1/auth/confirm_email').map(({ body }) => body), [{ token }]);
+  });
+  test('the journey of a link: confirmed once, then refused when it is used again', async () => {
+    api.on('POST', '/api/v1/auth/confirm_email', { status: 200 });
+    assert.equal((await confirm()).status, 200);
+    api.on('POST', '/api/v1/auth/confirm_email', apiError(401, 'Unknown token'));
+    const reused = await confirm();
+    assert.equal(reused.status, 401);
+    assert.equal((await reused.json()).message, 'Lien expiré ou déjà utilisé.');
+  });
+});
+
 describe('MAIR-1417 reset with a password used recently', () => {
   test('the 409 password_reused of the API is a French message, no session and the link stays usable', async () => {
     api.on('POST', '/api/v1/auth/reset_password', apiError(409, 'password_reused: this password was used recently, choose a new one.'));

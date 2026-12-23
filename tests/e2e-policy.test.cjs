@@ -200,7 +200,7 @@ test('MAIR-1324 the seal script writes rows the API can open', () => {
 test('MAIR-1324 every account a journey signs in with is seeded, and passkeys are accepted', () => {
   const seeds = read('init-test.sql') + read('e2e/seed/init-e2e.sql');
   const specs = fs.readdirSync(path.join(root, 'e2e')).filter((name) => name.endsWith('.spec.ts'));
-  for (const spec of ['password-recovery.spec.ts', 'second-factor.spec.ts', 'passkey.spec.ts', 'security-alert.spec.ts']) {
+  for (const spec of ['password-recovery.spec.ts', 'second-factor.spec.ts', 'passkey.spec.ts', 'security-alert.spec.ts', 'confirm-email.spec.ts']) {
     assert.ok(specs.includes(spec), spec);
   }
   for (const spec of specs) {
@@ -215,4 +215,25 @@ test('MAIR-1324 every account a journey signs in with is seeded, and passkeys ar
   assert.match(e2eSeed, /INSERT INTO user_backup_codes/);
   // The journeys' own accounts come after the explicit ids: the sequence moves past them last.
   assert.ok(e2eSeed.lastIndexOf('SELECT setval(') > e2eSeed.lastIndexOf('INSERT INTO users'));
+});
+
+// MAIR-1512: the business API, which records the requested address changes, is not part of the stack: a one-shot
+// service writes them in Redis before the front starts, for accounts the seed creates and tokens the journeys open.
+test('MAIR-1512 the e-mail changes the journeys confirm are recorded before the front starts', () => {
+  const { services } = yaml.load(read('docker-compose-e2e.yml'));
+  const recorder = services['email-changes'];
+  assert.equal(recorder.image, services.redis.image, 'no other image to pull');
+  assert.ok(recorder.volumes.includes('./e2e/seed/email-changes.sh:/email-changes.sh:ro'));
+  assert.deepEqual(recorder.depends_on, { redis: { condition: 'service_healthy' } });
+  assert.deepEqual(services['login-front'].depends_on['email-changes'], { condition: 'service_completed_successfully' });
+  const seeds = read('init-test.sql') + read('e2e/seed/init-e2e.sql');
+  const spec = read('e2e/confirm-email.spec.ts');
+  const requests = [...read('e2e/seed/email-changes.sh').matchAll(/^request (\d+) (\S+) (\S+)$/gm)];
+  assert.equal(requests.length, 4);
+  for (const [, id, address, token] of requests) {
+    assert.ok(seeds.includes(`(${id}, `), `user ${id} is seeded`);
+    assert.ok(spec.includes(`'${token}'`), `${token} is opened by a journey`);
+    // A free address belongs to the journey that signs in with it; the others are already held by an account.
+    assert.equal(seeds.includes(`'${address}'`), !spec.includes(`'${address}'`), address);
+  }
 });

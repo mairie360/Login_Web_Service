@@ -15,12 +15,17 @@ INSERT INTO users (id, first_name, last_name, email, password, status, first_con
   (9, 'Lou', 'Moreau', 'agent-passkey-bis@mairie360.fr', '$argon2id$v=19$m=19456,t=2,p=1$/iKF9PbiDRDs4EKPjlIIhg$UKx9vfwwps250mEP/bYp63CXbEnQGULeUAhDq+az9Aw', 'active', FALSE),
   -- Pending security alert shown at sign-in, then acknowledged (security-alert.spec.ts).
   (10, 'Eden', 'Fournier', 'agent-alerte@mairie360.fr', '$argon2id$v=19$m=19456,t=2,p=1$/iKF9PbiDRDs4EKPjlIIhg$UKx9vfwwps250mEP/bYp63CXbEnQGULeUAhDq+az9Aw', 'active', FALSE),
-  (11, 'Maël', 'Girard', 'agent-alerte-bis@mairie360.fr', '$argon2id$v=19$m=19456,t=2,p=1$/iKF9PbiDRDs4EKPjlIIhg$UKx9vfwwps250mEP/bYp63CXbEnQGULeUAhDq+az9Aw', 'active', FALSE)
+  (11, 'Maël', 'Girard', 'agent-alerte-bis@mairie360.fr', '$argon2id$v=19$m=19456,t=2,p=1$/iKF9PbiDRDs4EKPjlIIhg$UKx9vfwwps250mEP/bYp63CXbEnQGULeUAhDq+az9Aw', 'active', FALSE),
+  -- New address waiting for its confirmation (confirm-email.spec.ts, the requests are in email-changes.sh).
+  (12, 'Andrea', 'Roux', 'agent-adresse@mairie360.fr', '$argon2id$v=19$m=19456,t=2,p=1$/iKF9PbiDRDs4EKPjlIIhg$UKx9vfwwps250mEP/bYp63CXbEnQGULeUAhDq+az9Aw', 'active', FALSE),
+  (13, 'Charlie', 'Faure', 'agent-adresse-bis@mairie360.fr', '$argon2id$v=19$m=19456,t=2,p=1$/iKF9PbiDRDs4EKPjlIIhg$UKx9vfwwps250mEP/bYp63CXbEnQGULeUAhDq+az9Aw', 'active', FALSE),
+  (14, 'Dominique', 'Blanc', 'agent-adresse-prise@mairie360.fr', '$argon2id$v=19$m=19456,t=2,p=1$/iKF9PbiDRDs4EKPjlIIhg$UKx9vfwwps250mEP/bYp63CXbEnQGULeUAhDq+az9Aw', 'active', FALSE),
+  (15, 'Morgan', 'Garnier', 'agent-adresse-prise-bis@mairie360.fr', '$argon2id$v=19$m=19456,t=2,p=1$/iKF9PbiDRDs4EKPjlIIhg$UKx9vfwwps250mEP/bYp63CXbEnQGULeUAhDq+az9Aw', 'active', FALSE)
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO user_roles (user_id, role_id)
 SELECT u.id, r.id FROM users u CROSS JOIN roles r
-WHERE u.id BETWEEN 4 AND 11 AND lower(r.name) = 'user'
+WHERE u.id BETWEEN 4 AND 15 AND lower(r.name) = 'user'
 ON CONFLICT DO NOTHING;
 
 -- Backup codes of agent-secours, stored as the API stores them: argon2id of the normalized code

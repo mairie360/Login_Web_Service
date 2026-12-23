@@ -3,6 +3,7 @@ const { test, afterEach } = require('node:test');
 const { requireTs } = require('./support/load-ts.cjs');
 const reset = requireTs('src/app/reset-password/page.tsx');
 const forgot = requireTs('src/app/forgot-password/page.tsx');
+const confirm = requireTs('src/app/confirm-email/page.tsx');
 const saved = Object.fromEntries(['DASHBOARD_FRONT_URL', 'PROJECT_FRONT_URL'].map(key => [key, process.env[key]]));
 afterEach(() => { for (const [key, value] of Object.entries(saved)) value === undefined ? delete process.env[key] : process.env[key] = value; });
 for (const [name, page] of [['forgot', forgot], ['reset', reset]]) test(name + ' page validates return destinations before passing them to the browser', async () => {
@@ -18,6 +19,13 @@ for (const [name, page] of [['forgot', forgot], ['reset', reset]]) test(name + '
     assert.equal(element.props.redirectUrl, expected);
   }
   assert.equal(page.metadata.referrer, 'no-referrer'); assert.deepEqual(page.metadata.robots, { index: false, follow: false });
+});
+test('MAIR-1512 the confirmation page has its title, sends no Referer, is not indexed and refuses duplicate tokens', async () => {
+  assert.equal(confirm.metadata.title, 'Confirmer l’adresse e-mail | Mairie360');
+  assert.equal(confirm.metadata.referrer, 'no-referrer'); assert.deepEqual(confirm.metadata.robots, { index: false, follow: false });
+  for (const [token, expected] of [['disposable-token', 'disposable-token'], [['first', 'second'], undefined], [undefined, undefined]]) {
+    assert.equal((await confirm.default({ searchParams: Promise.resolve({ token }) })).props.token, expected);
+  }
 });
 test('reset page accepts one token query value and rejects duplicate token parameters', async () => {
   for (const [token, expected] of [['disposable-token', 'disposable-token'], [['first', 'second'], undefined], [undefined, undefined]]) {

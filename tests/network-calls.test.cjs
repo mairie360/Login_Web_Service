@@ -117,6 +117,7 @@ test('server-side calls go through authApiUrl to operations declared in the auth
   assert.deepEqual(serverCalls.map(({ file, method, url }) => `${file} ${method} ${url}`).sort(), [
     'src/app/api/auth/2fa/confirm/route.ts POST /api/v1/auth/2fa/confirm',
     'src/app/api/auth/2fa/setup/route.ts POST /api/v1/auth/2fa/setup',
+    'src/app/api/auth/confirm-email/route.ts POST /api/v1/auth/confirm_email',
     'src/app/api/auth/force-change-password/route.ts POST /api/v1/auth/force_change_password',
     'src/app/api/auth/forgot-password/route.ts POST /api/v1/auth/forgot_password',
     'src/app/api/auth/login/2fa/route.ts POST /api/v1/auth/login/2fa',
@@ -148,6 +149,7 @@ test('browser calls stay same-origin and land on an existing route handler or a 
     }
   }
   assert.deepEqual(browserCalls.map(({ file, method, url }) => `${file} ${method} ${url}`).sort(), [
+    'src/components/ConfirmEmail/ConfirmEmail.tsx POST /api/auth/confirm-email',
     'src/components/ForgotPassword/ForgotPassword.tsx POST /api/auth/forgot-password',
     'src/components/Login/components/PasskeyOffer/use-passkey-offer.ts POST /api/passkeys',
     'src/components/Login/components/PasskeyOffer/use-passkey-offer.ts POST /api/passkeys/name',

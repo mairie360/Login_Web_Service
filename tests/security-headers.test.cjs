@@ -44,7 +44,7 @@ test('static security headers apply to every route and X-Powered-By is disabled'
 
 
 test('recovery pages prevent query-token referrer leakage and caching', () => {
-  for (const pathname of ['/reset-password?token=disposable-token', '/forgot-password']) {
+  for (const pathname of ['/reset-password?token=disposable-token', '/forgot-password', '/confirm-email?token=disposable-token']) {
     const response = middleware(new NextRequest('https://login.example.test' + pathname));
     assert.equal(response.headers.get('referrer-policy'), 'no-referrer');
     assert.equal(response.headers.get('cache-control'), 'no-store');
