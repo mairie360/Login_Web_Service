@@ -99,3 +99,12 @@ states:
       - fill: { label: Mot de passe, exact: true, value: password_template }
       - click: { role: button, name: Se connecter }
       - wait_for: { label: Nouveau mot de passe }
+  # MAIR-1512: e-mail change confirmation. The token is unknown to the authentication API, which answers 401.
+  - id: confirm-email
+    route: /confirm-email?token=00000000-0000-4000-8000-000000000003
+  - id: confirm-email-refused
+    description: Refused link (expired or already used), the message replaces the button
+    route: /confirm-email?token=00000000-0000-4000-8000-000000000003
+    steps:
+      - click: { role: button, name: Confirmer l’adresse }
+      - wait_for: { role: link, name: Se connecter }

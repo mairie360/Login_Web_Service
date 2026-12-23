@@ -48,6 +48,19 @@ Une réinitialisation de mot de passe sur un compte qui a, ou doit enrôler, un 
 
 Un nouveau mot de passe utilisé récemment (l’actuel ou l’un des cinq derniers) est refusé par l’API avec `409 text/plain` `password_reused: …` sur `force_change_password` et `reset_password` (MAIR-1417). `/api/auth/force-change-password` et `/api/auth/reset-password` répondent `409 { message: "Ce mot de passe a déjà été utilisé, choisissez-en un nouveau." }` : le jeton à usage unique n’est pas consommé, donc le cookie `passwordChangeToken` est conservé, aucun `restartLogin` n’est envoyé et le lien de réinitialisation reste valable. Les deux écrans affichent ce seul message et gardent la saisie ; un autre `409` garde le message générique.
 
+Le lien d’un changement d’adresse e-mail (`<PUBLIC_URL>/confirm-email?token=<token>`, envoyé par l’API métier quand l’agent demande une nouvelle adresse dans Paramètres) ouvre `/confirm-email` (MAIR-1512). L’ouvrir n’envoie rien : le jeton ne sert qu’une fois et les analyseurs de messagerie ouvrent les liens, donc seul le bouton appelle `POST /api/auth/confirm-email`, qui transmet `{ token }` à `POST /api/v1/auth/confirm_email`. Aucune session n’est nécessaire, ouverte ni fermée, et aucun cookie n’est modifié. L’API refuse en `text/plain` ; la route garde son statut et la page affiche son propre message (`src/lib/email-confirmation.ts`) :
+
+| Réponse | Ce que la page affiche | Nouvel essai |
+| --- | --- | --- |
+| 200 | la nouvelle adresse est l’adresse de connexion, lien vers la connexion | non |
+| jeton absent ou malformé | lien incomplet, rouvrir le lien reçu (aussi après un rechargement : le jeton quitte la barre d’adresse) | non |
+| 400, 401 | lien expiré ou déjà utilisé, se connecter avec la nouvelle adresse ou refaire la demande dans Paramètres | non |
+| 409 | l’adresse a été prise entre-temps par un autre compte, en demander une autre dans Paramètres | non |
+| 429 | trop de tentatives, avec le délai `Retry-After` ; le lien n’est pas consommé | oui |
+| 5xx, délai dépassé, réseau | la confirmation n’a pas abouti | oui |
+
+L’API consomme le jeton avant d’écrire l’adresse : après un 5xx ou un délai dépassé, un second essai peut répondre 401 alors que l’adresse a changé, ou alors qu’elle n’a pas changé. C’est pourquoi aucun de ces deux messages n’affirme que l’adresse est inchangée. La page et ses réponses sont en `no-store` et `no-referrer`, comme la réinitialisation du mot de passe.
+
 Le proxy générique lit le contrat OpenAPI versionné et ne relaie que les sondes de l’API (`/health`, `/ready`, voir plus bas). Il filtre les en-têtes de transport, désactive le cache et ne suit pas les redirections. Son délai maximal est de 15 secondes.
 
 ## Données et persistance
@@ -148,9 +161,11 @@ Le navigateur n’atteint jamais ces opérations directement, sauf les deux sond
 | Page | Source |
 | --- | --- |
 | `/` | [src/app/page.tsx](../../src/app/page.tsx) |
+| `/confirm-email` | [src/app/confirm-email/page.tsx](../../src/app/confirm-email/page.tsx) |
 
 | Méthode | Route locale | Source |
 | --- | --- | --- |
+| POST | `/api/auth/confirm-email` | [src/app/api/auth/confirm-email/route.ts](../../src/app/api/auth/confirm-email/route.ts) |
 | POST | `/api/auth/force-change-password` | [src/app/api/auth/force-change-password/route.ts](../../src/app/api/auth/force-change-password/route.ts) |
 | POST | `/api/auth/force_change_password` | [src/app/api/auth/force_change_password/route.ts](../../src/app/api/auth/force_change_password/route.ts) |
 | POST | `/api/auth/login` | [src/app/api/auth/login/route.ts](../../src/app/api/auth/login/route.ts) |
@@ -264,7 +279,7 @@ connexion, de mot de passe oublié et de réinitialisation.
 ### Parcours de bout en bout (MAIR-603)
 
 `./e2e_test.sh` démarre `docker-compose-e2e.yml` (la stack de performance avec un exécuteur
-Playwright à la place de k6) et lance les parcours de `e2e/` sur la vraie API d’authentification : connexion d’un agent et redirection vers le front demandé, première connexion qui demande un nouveau mot de passe, refus d’identifiants erronés et d’une connexion envoyée depuis un autre site, renouvellement puis fermeture de la session auprès de l’API, et relais limité aux sondes ; puis la réinitialisation d’un mot de passe oublié depuis le lien reçu par e-mail, la connexion avec un code d’application d’authentification et avec un code de secours (code déjà utilisé refusé, cinq codes faux qui mettent fin à la session de connexion), une passkey créée après une connexion par mot de passe puis utilisée seule (authentificateur virtuel de Chromium), et une alerte de sécurité en attente affichée puis acquittée. La stack ajoute un faux Resend (WireMock, `e2e/fake-resend/`) dont le journal contient le lien de réinitialisation, crée ces comptes avec `e2e/seed/init-e2e.sql` (passkeys acceptées par la politique) et scelle leur secret d’authentification au démarrage avec la `TOTP_ENCRYPTION_KEY` du lancement (`e2e/seed/seal-totp.mjs`, `stack_secrets.sh`). La limitation de débit de l’API reste coupée : son `429` n’est couvert que par les tests des routes et des composants. La promotion prod lance
+Playwright à la place de k6) et lance les parcours de `e2e/` sur la vraie API d’authentification : connexion d’un agent et redirection vers le front demandé, première connexion qui demande un nouveau mot de passe, refus d’identifiants erronés et d’une connexion envoyée depuis un autre site, renouvellement puis fermeture de la session auprès de l’API, et relais limité aux sondes ; puis la réinitialisation d’un mot de passe oublié depuis le lien reçu par e-mail, la connexion avec un code d’application d’authentification et avec un code de secours (code déjà utilisé refusé, cinq codes faux qui mettent fin à la session de connexion), une passkey créée après une connexion par mot de passe puis utilisée seule (authentificateur virtuel de Chromium), une alerte de sécurité en attente affichée puis acquittée, et une nouvelle adresse e-mail confirmée depuis son lien (utilisable une fois, refusée quand un autre compte possède l’adresse). L’API métier, qui enregistre les changements d’adresse, n’est pas dans la stack : `email-changes` les écrit dans Redis comme elle le fait (`e2e/seed/email-changes.sh`). La stack ajoute un faux Resend (WireMock, `e2e/fake-resend/`) dont le journal contient le lien de réinitialisation, crée ces comptes avec `e2e/seed/init-e2e.sql` (passkeys acceptées par la politique) et scelle leur secret d’authentification au démarrage avec la `TOTP_ENCRYPTION_KEY` du lancement (`e2e/seed/seal-totp.mjs`, `stack_secrets.sh`). La limitation de débit de l’API reste coupée : son `429` n’est couvert que par les tests des routes et des composants. La promotion prod lance
 le même script sur l'image `staging-<sha>` vérifiée (job `e2e_tests`, action `actions/e2e/fronts`
 de mairie360/CICD, MAIR-602) et bloque la release si un parcours échoue ou si le dossier manque.
 Le rapport (HTML, traces et vidéos des parcours en échec) est conservé dans `e2e-report/`. Pour

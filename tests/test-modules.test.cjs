@@ -228,7 +228,7 @@ test('MAIR-1406 every page and route of the app belongs to exactly one ZAP modul
     (byModule[owners[0]] ||= []).push(urlPath);
   }
   assert.deepEqual(byModule.legal, ['/accessibilite', '/confidentialite', '/mentions-legales']);
-  assert.deepEqual(byModule.recovery, ['/api/auth/forgot-password', '/api/auth/reset-password', '/forgot-password', '/reset-password']);
+  assert.deepEqual(byModule.recovery, ['/api/auth/confirm-email', '/api/auth/forgot-password', '/api/auth/reset-password', '/confirm-email', '/forgot-password', '/reset-password']);
   for (const urlPath of ['/', '/api/auth/login', '/api/auth/login/2fa', '/api/auth/2fa/setup', '/api/auth/passkey/options', '/api/passkeys/name', '/api/security-alert/acknowledge', '/health']) {
     assert.ok(byModule['sign-in'].includes(urlPath), urlPath);
   }
@@ -249,7 +249,7 @@ test('MAIR-1406 the ZAP modules start from and seed their own pages, and seed wh
   }
   // Before MAIR-1406: spider from `/` (the sign-in entry) + the recovery-hooks.py seeds.
   assert.equal(modules['sign-in'].zap.entry, '/');
-  for (const seed of ['/forgot-password', '/reset-password?token=invalid-scan-token']) assert.ok(seeds.includes(seed), seed);
+  for (const seed of ['/forgot-password', '/reset-password?token=invalid-scan-token', '/confirm-email?token=invalid-scan-token']) assert.ok(seeds.includes(seed), seed);
 });
 
 function runZapHooks(zapModule, { urls = [], alerts = {} } = {}) {
@@ -267,7 +267,7 @@ const callsTo = (result, name) => result.calls.filter(([call]) => call === name)
 test('MAIR-1406 without ZAP_MODULE the hook is the single pass of before: root target, every seed, nothing excluded', () => {
   for (const value of [undefined, '', 'all']) {
     const result = runZapHooks(value);
-    assert.deepEqual(callsTo(result, 'core.access_url'), [`${ORIGIN}/forgot-password`, `${ORIGIN}/reset-password?token=invalid-scan-token`, `${ORIGIN}/mentions-legales`, `${ORIGIN}/confidentialite`, `${ORIGIN}/accessibilite`]);
+    assert.deepEqual(callsTo(result, 'core.access_url'), [`${ORIGIN}/forgot-password`, `${ORIGIN}/reset-password?token=invalid-scan-token`, `${ORIGIN}/confirm-email?token=invalid-scan-token`, `${ORIGIN}/mentions-legales`, `${ORIGIN}/confidentialite`, `${ORIGIN}/accessibilite`]);
     assert.deepEqual(callsTo(result, 'spider.exclude_from_scan'), []);
     assert.deepEqual(callsTo(result, 'core.exclude_from_proxy'), []);
     assert.equal(result.access_target, null);
@@ -316,7 +316,7 @@ test('MAIR-1406 a ZAP module that never reached its own pages fails, naming the 
   assert.equal(result.pre_exit, 1);
   assert.match(result.log, /FAIL: ZAP module recovery never reached its own pages: http:\/\/login-front:5000\/reset-password\?token=invalid-scan-token/);
   // Query strings are not required in ZAP's URL list.
-  assert.equal(runZapHooks('recovery', { urls: [`${ORIGIN}/forgot-password`, `${ORIGIN}/reset-password`] }).pre_exit, 0);
+  assert.equal(runZapHooks('recovery', { urls: [`${ORIGIN}/forgot-password`, `${ORIGIN}/reset-password`, `${ORIGIN}/confirm-email`] }).pre_exit, 0);
   const unknown = spawnSync('python3', ['-I', '-B', path.join(root, 'tests/support/zap-module-hooks-driver.py'), path.join(root, '.zap/module-hooks.py'), MODULES_FILE, `${ORIGIN}/`, '[]', '{}'], {
     cwd: root, encoding: 'utf8', env: { PATH: process.env.PATH, ZAP_MODULE: 'second-factor' },
   });
@@ -338,7 +338,7 @@ function loadK6(k6Module) {
   const checks = [];
   const k6 = {
     http: {
-      get: (url, params) => { requests.push({ method: 'GET', url, endpoint: params.tags.endpoint }); return { status: 200, body: 'Email professionnel Demander un nouveau lien', cookies: {} }; },
+      get: (url, params) => { requests.push({ method: 'GET', url, endpoint: params.tags.endpoint }); return { status: 200, body: 'Email professionnel Demander un nouveau lien Lien incomplet.', cookies: {} }; },
       post: (url, body, params) => { requests.push({ method: 'POST', url, endpoint: params.tags.endpoint }); return { status: 200, cookies: { accessToken: [{ value: 'a' }] }, json: () => false }; },
       cookieJar: () => ({ clear() {} }),
     },
@@ -362,7 +362,7 @@ function loadK6(k6Module) {
   return { options: JSON.parse(JSON.stringify(script.options)), run };
 }
 
-// What load-test.js ran before MAIR-1406, in one pass.
+// What load-test.js ran before MAIR-1406, in one pass, plus the pages added since (/confirm-email, MAIR-1512).
 const SINGLE_PASS = {
   scenarios: {
     reads: { executor: 'ramping-vus', startVUs: 0, stages: [{ duration: '30s', target: 20 }, { duration: '1m', target: 20 }, { duration: '10s', target: 0 }], exec: 'reads', gracefulRampDown: '5s' },
@@ -377,10 +377,10 @@ const SINGLE_PASS = {
     'http_req_duration{endpoint:login}': ['p(95)<1500'],
   },
   requests: [
-    'GET /|page', 'GET /forgot-password|page', 'GET /reset-password?token=invalid-load-test-token|page',
+    'GET /|page', 'GET /forgot-password|page', 'GET /reset-password?token=invalid-load-test-token|page', 'GET /confirm-email?token=invalid-load-test-token|page',
     'GET /health|health', 'GET /ready|ready', 'POST /api/auth/login|login',
   ],
-  checks: ['page / 200', 'page /forgot-password 200', 'page /reset-password 200', 'health 200', '/ready 200', 'POST /api/auth/login 200', 'POST /api/auth/login opens a session'],
+  checks: ['page / 200', 'page /forgot-password 200', 'page /reset-password 200', 'page /confirm-email 200', 'health 200', '/ready 200', 'POST /api/auth/login 200', 'POST /api/auth/login opens a session'],
 };
 
 const requestKeys = (requests) => requests.map(({ method, url, endpoint }) => `${method} ${url.slice(ORIGIN.length)}|${endpoint}`);

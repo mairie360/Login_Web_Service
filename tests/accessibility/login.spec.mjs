@@ -1,5 +1,7 @@
 import { test, expect, modes, destination, credentials, updatedPassword, deferred, responses, enterCredentials, inspect } from './fixtures.mjs';
 
+const confirmTitle = 'Confirmer l’adresse e-mail | Mairie360';
+
 for (const mode of modes) {
   test.describe(mode.name, () => {
     test.use({ mode });
@@ -133,9 +135,55 @@ for (const mode of modes) {
       await inspect(page, mode, info, 'transport-unavailable');
     });
 
+    test('MAIR-1512 e-mail confirmation: nothing sent on load, keyboard confirmation, failure with a retry, then success', async ({ page, frontend }, info) => {
+      const token = '00000000-0000-4000-8000-000000000003';
+      const gate = deferred();
+      const calls = await responses(page, frontend.origin, '/api/auth/confirm-email', [{ gate, status: 503 }, {}]);
+      try {
+        await page.goto(`${frontend.origin}/confirm-email?token=${token}`);
+        await expect(page).toHaveURL(`${frontend.origin}/confirm-email`);
+        await inspect(page, mode, info, 'confirm-email', confirmTitle);
+        expect(calls).toEqual([]);
+        await page.keyboard.press('Tab');
+        await expect(page.getByRole('link', { name: 'Aller au contenu' })).toBeFocused();
+        await page.keyboard.press('Tab');
+        await expect(page.getByRole('button', { name: 'Confirmer l’adresse' })).toBeFocused();
+        await page.keyboard.press('Enter');
+        await expect(page.getByRole('button', { name: 'Confirmation…' })).toBeDisabled();
+        await inspect(page, mode, info, 'confirm-email-pending', confirmTitle);
+        gate.release();
+        const alert = page.getByRole('main').getByRole('alert');
+        await expect(alert).toContainText('La confirmation n’a pas abouti.');
+        await expect(alert).toBeFocused();
+        await inspect(page, mode, info, 'confirm-email-failed', confirmTitle);
+        await page.keyboard.press('Tab');
+        await expect(page.getByRole('button', { name: 'Confirmer l’adresse' })).toBeFocused();
+        await page.keyboard.press('Enter');
+        const status = page.getByRole('main').getByRole('status');
+        await expect(status).toContainText('Adresse e-mail confirmée.');
+        await expect(status).toBeFocused();
+        await inspect(page, mode, info, 'confirm-email-confirmed', confirmTitle);
+        await page.keyboard.press('Tab');
+        await expect(page.getByRole('link', { name: 'Se connecter' })).toBeFocused();
+        expect(calls).toEqual([{ token }, { token }]);
+      } finally { gate.release(); }
+    });
+
+    test('MAIR-1512 e-mail confirmation: a used link leaves the sign-in link only', async ({ page, frontend }, info) => {
+      await responses(page, frontend.origin, '/api/auth/confirm-email', [{ status: 401 }]);
+      await page.goto(`${frontend.origin}/confirm-email?token=00000000-0000-4000-8000-000000000003`);
+      await page.getByRole('button', { name: 'Confirmer l’adresse' }).click();
+      const alert = page.getByRole('main').getByRole('alert');
+      await expect(alert).toContainText('Lien expiré ou déjà utilisé.');
+      await expect(alert).toBeFocused();
+      await expect(page.getByRole('button', { name: 'Confirmer l’adresse' })).toHaveCount(0);
+      await inspect(page, mode, info, 'confirm-email-used-link', confirmTitle);
+    });
+
     for (const [path, title, heading, state] of [
       ['/forgot-password', 'Mot de passe oublié | Mairie360', 'Mot de passe oublié', 'forgot-password'],
       ['/reset-password?token=isolated-test-token', 'Réinitialiser le mot de passe | Mairie360', 'Réinitialiser le mot de passe', 'reset-password'],
+      ['/confirm-email', confirmTitle, 'Confirmer l’adresse e-mail', 'confirm-email-incomplete-link'],
       ['/mentions-legales', 'Mentions légales | Mairie360', 'Mentions légales', 'legal-notice'],
       ['/confidentialite', 'Politique de confidentialité | Mairie360', 'Politique de confidentialité', 'privacy-policy'],
       ['/accessibilite', 'Déclaration d’accessibilité | Mairie360', 'Déclaration d’accessibilité', 'accessibility-statement'],

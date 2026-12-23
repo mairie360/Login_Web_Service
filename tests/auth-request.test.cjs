@@ -18,6 +18,7 @@ const request = (headers, path = '/api/auth/login') => new NextRequest('https://
 const routes = [
   ['forgot password', req => requireTs('src/app/api/auth/forgot-password/route.ts').POST(req), true],
   ['reset password', req => requireTs('src/app/api/auth/reset-password/route.ts').POST(req), true],
+  ['confirm e-mail', req => requireTs('src/app/api/auth/confirm-email/route.ts').POST(req), true],
   ['login', req => login.POST(req), true],
   ['password change', req => change.POST(req), true],
   ['password change alias', req => changeAlias.POST(req), true],

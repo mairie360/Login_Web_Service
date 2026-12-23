@@ -146,6 +146,21 @@ services:
       timeout: 5s
       retries: 5
 
+  # E-mail address changes waiting for their confirmation (confirm-email.spec.ts, MAIR-1512). The agent asks for one
+  # with `PATCH /api/v1/user/me/` of the business API, which this stack does not run: the requests are written in
+  # Redis as that API writes them (`email_change::publish`), without a key prefix since REDIS_URL names no user.
+  email-changes:
+    image: redis:8.4.0-bookworm@sha256:c22af04bb576503bf16b3e34a1fd2fd82de0f765afd866d2e380145e0af30d78
+    container_name: login-front-e2e-email-changes
+    depends_on:
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./e2e/seed/email-changes.sh:/email-changes.sh:ro
+    command: ["sh", "/email-changes.sh"]
+    networks:
+      - backend
+
   # The only upstream of this front: the authentication API, called without a BFF. It signs the session JWTs
   # (EdDSA) with the run's Ed25519 key pair and works on the seeded database directly.
   auth-api:
@@ -222,6 +237,8 @@ services:
         - node_auth_token
     depends_on:
       auth-api-ready:
+        condition: service_completed_successfully
+      email-changes:
         condition: service_completed_successfully
     environment:
       HOSTNAME: "0.0.0.0"

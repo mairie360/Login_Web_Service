@@ -8,8 +8,8 @@ landmark outside `main` is the legal links footer every page carries (MAIR-292).
 
 ## Route and state inventory
 
-The UI routes are `/`, `/forgot-password`, `/reset-password`,
-`/mentions-legales` and `/confidentialite`, corresponding to the five `page.tsx`
+The UI routes are `/`, `/forgot-password`, `/reset-password`, `/confirm-email`,
+`/mentions-legales`, `/confidentialite` and `/accessibilite`, corresponding to the seven `page.tsx`
 files under `src/app`. `/api/auth/*` and the `[...path]` proxy are HTTP handlers, not UI
 pages. They are not omitted UI routes or accessibility exemptions.
 
@@ -29,6 +29,11 @@ pages. They are not omitted UI routes or accessibility exemptions.
 | `/` | Destination configuration unavailable | Separate frontend process without Dashboard URL, meaningful heading/message, no form |
 | `/forgot-password` | Initial form | Full-page scan of the recovery request form |
 | `/reset-password` | Initial form | Full-page scan with a synthetic token, no request sent |
+| `/confirm-email` | Initial, pending | Synthetic token, no request on load, keyboard confirmation, disabled button and loading label |
+| `/confirm-email` | Failure (HTTP 503) | Alert focused, retry from the keyboard |
+| `/confirm-email` | Confirmed | Status focused, then the sign-in link |
+| `/confirm-email` | Used link (HTTP 401) | Alert focused, no confirm button left |
+| `/confirm-email` | Incomplete link | No token: alert and sign-in link, no request |
 | `/mentions-legales` | Legal notice | Full-page scan of the `LEGAL_CONFIG`-less placeholder content |
 | `/confidentialite` | Privacy policy | Full-page scan of the `LEGAL_CONFIG`-less placeholder content |
 | `/accessibilite` | Accessibility statement | Full-page scan of the `LEGAL_CONFIG`-less statement (status « non conforme ») |
