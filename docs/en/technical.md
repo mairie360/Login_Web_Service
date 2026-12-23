@@ -56,10 +56,10 @@ The link of an e-mail address change (`<PUBLIC_URL>/confirm-email?token=<token>`
 | no or malformed token | incomplete link, open the e-mailed link again (also after a reload: the token leaves the address bar) | no |
 | 400, 401 | link expired or already used, sign in with the new address or ask again in Settings | no |
 | 409 | the address was taken by another account meanwhile, ask for another one in Settings | no |
-| 429 | too many attempts, with the `Retry-After` delay; the link is not spent | yes |
+| 429 | too many attempts, with the `Retry-After` delay; this attempt does not spend the link | yes |
 | 5xx, timeout, network | the confirmation did not go through | yes |
 
-The API spends the token before it writes the address: after a 5xx or a timeout, a second attempt can answer 401 although the address was changed, or although it was not. That is why neither message says that the address is unchanged. The page and its answers are `no-store` and `no-referrer`, like the password reset.
+The API spends the token before it writes the address: after a 5xx or a timeout, a second attempt can answer 401 although the address was changed, or although it was not. A 429 can follow such a failure too. That is why none of these messages says that the address or the link is untouched. The page and its answers are `no-store` and `no-referrer`, like the password reset.
 
 The generic proxy reads the versioned OpenAPI contract and only relays the probes of the API (`/health`, `/ready`, see below). It filters transport headers, disables caching and does not follow redirects. Its timeout is 15 seconds.
 

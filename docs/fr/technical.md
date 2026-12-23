@@ -56,10 +56,10 @@ Le lien d’un changement d’adresse e-mail (`<PUBLIC_URL>/confirm-email?token=
 | jeton absent ou malformé | lien incomplet, rouvrir le lien reçu (aussi après un rechargement : le jeton quitte la barre d’adresse) | non |
 | 400, 401 | lien expiré ou déjà utilisé, se connecter avec la nouvelle adresse ou refaire la demande dans Paramètres | non |
 | 409 | l’adresse a été prise entre-temps par un autre compte, en demander une autre dans Paramètres | non |
-| 429 | trop de tentatives, avec le délai `Retry-After` ; le lien n’est pas consommé | oui |
+| 429 | trop de tentatives, avec le délai `Retry-After` ; cet essai ne consomme pas le lien | oui |
 | 5xx, délai dépassé, réseau | la confirmation n’a pas abouti | oui |
 
-L’API consomme le jeton avant d’écrire l’adresse : après un 5xx ou un délai dépassé, un second essai peut répondre 401 alors que l’adresse a changé, ou alors qu’elle n’a pas changé. C’est pourquoi aucun de ces deux messages n’affirme que l’adresse est inchangée. La page et ses réponses sont en `no-store` et `no-referrer`, comme la réinitialisation du mot de passe.
+L’API consomme le jeton avant d’écrire l’adresse : après un 5xx ou un délai dépassé, un second essai peut répondre 401 alors que l’adresse a changé, ou alors qu’elle n’a pas changé. Un 429 peut aussi suivre un tel échec. C’est pourquoi aucun de ces messages n’affirme que l’adresse ou le lien est intact. La page et ses réponses sont en `no-store` et `no-referrer`, comme la réinitialisation du mot de passe.
 
 Le proxy générique lit le contrat OpenAPI versionné et ne relaie que les sondes de l’API (`/health`, `/ready`, voir plus bas). Il filtre les en-têtes de transport, désactive le cache et ne suit pas les redirections. Son délai maximal est de 15 secondes.
 

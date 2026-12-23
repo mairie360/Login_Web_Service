@@ -22,8 +22,8 @@ function delayText(seconds: number | undefined) {
 
 /**
  * The message of a refused or failed confirmation, by status. The API spends the token before it writes the address,
- * so a failure without an answer (5xx, timeout) may hide a change that was made, and the next attempt is then a 401:
- * neither message says that the address did not change.
+ * so a failure without an answer (5xx, timeout) may hide a change that was made, and the next attempt is then a 401,
+ * or a 429 (the limit is checked before the token): none of them says that the address or the link is untouched.
  */
 export function confirmEmailFailure(status: number, retryAfter?: number): ConfirmEmailMessage {
   if (status === 400 || status === 401) return {
@@ -38,7 +38,7 @@ export function confirmEmailFailure(status: number, retryAfter?: number): Confir
   };
   if (status === 429) return {
     title: "Trop de tentatives.",
-    description: `Votre lien n’a pas été utilisé. Réessayez dans ${delayText(retryAfter)}.`,
+    description: `Réessayez dans ${delayText(retryAfter)}.`,
     retryable: true,
   };
   return {

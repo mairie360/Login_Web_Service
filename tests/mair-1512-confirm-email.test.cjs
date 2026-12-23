@@ -107,6 +107,7 @@ test('MAIR-1512 only a failure that may leave the link valid offers another try,
   for (const [seconds, text] of [[undefined, 'quelques minutes'], [30, 'une minute'], [61, '2 minutes'], [840, '14 minutes']]) {
     assert.match(confirmEmailFailure(429, seconds).description, new RegExp(`dans ${text}\\.$`));
   }
-  // The API spends the token before it writes: neither a failure nor the 401 that may follow says nothing changed.
-  for (const status of [401, 500, 504]) assert.doesNotMatch(confirmEmailFailure(status).description, /pas changé/);
+  // The API spends the token before it writes: neither a failure nor the 401 or 429 that may follow says that
+  // the address or the link is untouched.
+  for (const status of [401, 429, 500, 504]) assert.doesNotMatch(confirmEmailFailure(status).description, /pas changé|pas été utilisé/);
 });

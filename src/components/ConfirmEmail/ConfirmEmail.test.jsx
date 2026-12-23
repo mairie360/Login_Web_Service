@@ -86,7 +86,7 @@ describe('MAIR-1512 ConfirmEmail', () => {
       .mockResolvedValueOnce(Response.json({ success: true }));
     render(<ConfirmEmail token={token} />);
     fireEvent.click(confirmButton());
-    expect((await screen.findByRole('alert')).textContent).toBe('Trop de tentatives.Votre lien n’a pas été utilisé. Réessayez dans 14 minutes.');
+    expect((await screen.findByRole('alert')).textContent).toBe('Trop de tentatives.Réessayez dans 14 minutes.');
     fireEvent.click(confirmButton());
     await screen.findByRole('status');
     expect(screen.queryByRole('alert')).toBeNull();
