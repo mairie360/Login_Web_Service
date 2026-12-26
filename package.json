@@ -41,7 +41,7 @@
       "sharp": "^0.35.5"
     },
     "test-exclude": {
-      "glob": "^14.0.8",
+      "glob": "^15.0.0",
       "minimatch": "^11.0.8"
     },
     "zod": "$zod"
